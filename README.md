@@ -231,7 +231,7 @@ the class, never on the message: the message is for people and may change. When 
 | --------------------------- | ------ | ---------------------------------- |
 | `BadRequestException`       | 400    | `bad_request`                      |
 | `AuthenticationException`   | 401    | `unauthorized`                     |
-| `PermissionDeniedException` | 403    | `plan_expired` or `plan_limit`     |
+| `PermissionDeniedException` | 403    | `plan_expired`                     |
 | `NotFoundException`         | 404    | `not_found`                        |
 | `RateLimitException`        | 429    | `rate_limited` or `quota_exceeded` |
 | `InternalServerException`   | 5xx    | `internal`                         |
@@ -244,8 +244,8 @@ try {
 } catch (NotFoundException error) {
     medicine = null;
 } catch (PermissionDeniedException error) {
-    if ("plan_limit".equals(error.getCode())) {
-        System.out.println("Upgrade your plan to read this medicine.");
+    if ("plan_expired".equals(error.getCode())) {
+        System.out.println("Renew your plan to read medicines.");
     }
 
     throw error;
@@ -268,12 +268,15 @@ your account may make in a month.
 - When the month's requests are used up, the API answers `429 quota_exceeded` until the next month. The SDK throws
   `RateLimitException` at once and does not wait. `getRetryAfter()` holds the seconds to the next month.
 
-## Plan limits
+## Plans
 
-Some plans read only the first medicines, in the order of their permanent number. Lists and search leave out the rest.
-A lookup by ID of such a medicine throws `PermissionDeniedException` with the code `plan_limit`.
-`meta().getMedicines()` says how many medicines your key reads. An account with no active plan gets
-`PermissionDeniedException` with the code `plan_expired` on every call.
+Every plan reads every medicine: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in
+requests a month, requests a minute per key, the number of API keys, and how many production apps the licence allows
+(Developer 1, Team up to 5, Agency unlimited, Custom as agreed in writing). The production-app limit is a licence
+term: the API does not enforce it.
+
+An account with no active plan gets `PermissionDeniedException` with the code `plan_expired` on every call. The API
+no longer sends `plan_limit`: the code is deprecated and stays in the spec for one release.
 
 ## Images
 
