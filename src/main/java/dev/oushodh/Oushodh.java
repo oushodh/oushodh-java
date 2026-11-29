@@ -48,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class Oushodh {
   /** The version of this SDK. */
-  public static final String VERSION = "0.1.0";
+  public static final String VERSION = "0.2.0";
 
   /** The address of the API. */
   public static final String DEFAULT_BASE_URL = "https://api.oushodh.dev";
