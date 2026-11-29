@@ -30,7 +30,6 @@ public class Medicine extends Model {
   private @Nullable String strength;
   private @Nullable String genericName;
   private @Nullable String manufacturer;
-  private @Nullable String sourceUrl;
   private Instant lastUpdated = Instant.EPOCH;
   private boolean dgdaListed;
   private @Nullable String medicineType;
@@ -128,11 +127,6 @@ public class Medicine extends Model {
 
   public @Nullable String getManufacturer() {
     return manufacturer;
-  }
-
-  /** The page the record was read from. */
-  public @Nullable String getSourceUrl() {
-    return sourceUrl;
   }
 
   /** When any field of this record last changed. Sync uses it. */
