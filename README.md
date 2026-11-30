@@ -40,8 +40,10 @@ Maven:
 
 ## Quick start
 
-Make an API key on the Keys page of the member portal at [app.oushodh.dev](https://app.oushodh.dev). A key starts
-with `oush_` and is shown once. Keep it on your server: a key inside an app can be copied out of it.
+Sign up at [app.oushodh.dev/sign-up](https://app.oushodh.dev/sign-up) with your email or Google. A new account starts
+free: one key on a test app, 1,000 requests a month and 10 a minute. On the API keys page, add a test app, then make a
+key for it. A key starts with `oush_` and is shown once. Keep it on your server: a key inside an app can
+be copied out of it. A production app needs a plan; plans start at $5 a month ([pricing](https://oushodh.dev/pricing)).
 
 ```java
 import dev.oushodh.Oushodh;
@@ -263,6 +265,9 @@ answer every time. Every route is a `GET`, so a retry is always safe.
 Your plan sets how many requests each key may make in a minute (60 a minute on Developer). It also sets how many
 your account may make in a month.
 
+An account with no plan is on the free tier: test apps only, one key, 10 requests a minute and 1,000 a month for the
+whole account. On a plan, a test app's keys run at 10 a minute and share 5,000 requests a month.
+
 - Over the minute's limit, the API answers `429 rate_limited`. The `Retry-After` header says how many seconds to wait.
   The SDK waits that long and tries again.
 - When the month's requests are used up, the API answers `429 quota_exceeded` until the next month. The SDK throws
@@ -272,8 +277,9 @@ your account may make in a month.
 
 Some plans read only the first medicines, in the order of their permanent number. Lists and search leave out the rest.
 A lookup by ID of such a medicine throws `PermissionDeniedException` with the code `plan_limit`.
-`meta().getMedicines()` says how many medicines your key reads. An account with no active plan gets
-`PermissionDeniedException` with the code `plan_expired` on every call.
+`meta().getMedicines()` says how many medicines your key reads. `PermissionDeniedException` with the code
+`plan_expired` means the account's plan has ended, or a production app's key has no plan: the free tier runs test
+apps only.
 
 ## Images
 
