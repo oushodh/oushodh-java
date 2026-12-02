@@ -65,8 +65,8 @@ public final class MedicineQuery {
   }
 
   /**
-   * Only medicines of this manufacturer: its {@code getManufacturerId()}. A division's medicines
-   * count under its company.
+   * Only medicines of this manufacturer: its {@code getManufacturer().getId()}. A division's
+   * medicines count under its company.
    */
   public MedicineQuery manufacturer(@Nullable Integer manufacturer) {
     this.manufacturer = manufacturer;

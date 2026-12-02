@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (2 Dec, 2026)
+
+- **Breaking:** `Medicine.getManufacturer()` is now the `Manufacturer` object (what `getManufacturer(id)` answers), or
+  `null` when a medicine has none. Migrate: read `getManufacturer().getName()`, null-safe.
+- **Breaking:** removed `Medicine.getManufacturerId()`. Read `getManufacturer().getId()`.
+
 ## 0.3.0 (2 Dec, 2026)
 
 - Added `lookupMedicines(refs)`: up to 100 medicines by ID, old ID or UUID in one `POST /v1/medicines/lookup`. A ref
