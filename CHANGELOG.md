@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 (2 Dec, 2026)
+
+- Added `lookupMedicines(refs)`: up to 100 medicines by ID, old ID or UUID in one `POST /v1/medicines/lookup`. A ref
+  that names no medicine comes back with a `null` medicine and an error (`not_found` or `ambiguous`). Each ref counts
+  as one request.
+- Added `listManufacturers()`, `manufacturers()` (pages to the end) and `getManufacturer(id)`, with the models
+  `Manufacturer`, `ManufacturerPage` and `LookupResult`, and `ManufacturerQuery`.
+- `MedicineQuery` takes `generic`, `form` and `manufacturer` filters.
+- `Medicine.getManufacturerId()`: the manufacturer's ID for `getManufacturer(id)`.
+- `Transport` has a `post` method, which `JdkTransport` implements. The default throws, so a transport written as a
+  lambda still compiles; override it to use `lookupMedicines`.
+- Removed the deprecated `plan_limit` code from the docs. An unknown code is still read as before.
+
 ## 0.2.0 (29 Nov, 2026)
 
 - Removed `Medicine.getSourceUrl()`. The API no longer sends `source_url`, the page a record was read from.

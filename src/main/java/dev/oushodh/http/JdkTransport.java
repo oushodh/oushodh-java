@@ -27,8 +27,21 @@ public final class JdkTransport implements Transport {
   @Override
   public Response get(URI uri, Map<String, String> headers, Duration timeout)
       throws IOException, InterruptedException {
-    HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(timeout).GET();
+    return send(HttpRequest.newBuilder(uri).timeout(timeout).GET(), headers);
+  }
 
+  @Override
+  public Response post(URI uri, Map<String, String> headers, byte[] body, Duration timeout)
+      throws IOException, InterruptedException {
+    return send(
+        HttpRequest.newBuilder(uri)
+            .timeout(timeout)
+            .POST(HttpRequest.BodyPublishers.ofByteArray(body)),
+        headers);
+  }
+
+  private Response send(HttpRequest.Builder request, Map<String, String> headers)
+      throws IOException, InterruptedException {
     headers.forEach(request::header);
 
     try {
