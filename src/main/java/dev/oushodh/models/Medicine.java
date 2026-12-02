@@ -30,6 +30,7 @@ public class Medicine extends Model {
   private @Nullable String strength;
   private @Nullable String genericName;
   private @Nullable String manufacturer;
+  private @Nullable Integer manufacturerId;
   private Instant lastUpdated = Instant.EPOCH;
   private boolean dgdaListed;
   private @Nullable String medicineType;
@@ -127,6 +128,14 @@ public class Medicine extends Model {
 
   public @Nullable String getManufacturer() {
     return manufacturer;
+  }
+
+  /**
+   * The manufacturer's ID for {@code getManufacturer}: the company under its DGDA register name,
+   * also when {@link #getManufacturer()} is a division or another spelling.
+   */
+  public @Nullable Integer getManufacturerId() {
+    return manufacturerId;
   }
 
   /** When any field of this record last changed. Sync uses it. */

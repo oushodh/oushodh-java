@@ -12,6 +12,9 @@ import dev.oushodh.errors.PermissionDeniedException;
 import dev.oushodh.errors.RateLimitException;
 import dev.oushodh.http.JdkTransport;
 import dev.oushodh.http.Transport;
+import dev.oushodh.models.LookupResult;
+import dev.oushodh.models.Manufacturer;
+import dev.oushodh.models.ManufacturerPage;
 import dev.oushodh.models.Medicine;
 import dev.oushodh.models.MedicineDetail;
 import dev.oushodh.models.Meta;
@@ -28,6 +31,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ThreadLocalRandom;
@@ -48,7 +52,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class Oushodh {
   /** The version of this SDK. */
-  public static final String VERSION = "0.2.0";
+  public static final String VERSION = "0.3.0";
 
   /** The address of the API. */
   public static final String DEFAULT_BASE_URL = "https://api.oushodh.dev";
@@ -152,6 +156,48 @@ public final class Oushodh {
     return getJson("/v1/medicines/" + encodePath(ref), Map.of(), MedicineDetail.class);
   }
 
+  /**
+   * Up to 100 medicines by ID, old ID or UUID in one call. The items come back in the order of the
+   * refs. A ref that names no medicine has a {@code null} medicine and an error, not an exception.
+   * Each ref counts as one request against the minute and the month, so a batch fits in what is
+   * left or is refused whole. Retried like any read. It needs a {@link Transport} that supports
+   * POST, which {@link JdkTransport} does.
+   */
+  public LookupResult lookupMedicines(List<String> refs) {
+    byte[] body = JSON.writeValueAsBytes(Map.of("refs", refs));
+
+    return parse(
+        send(URI.create(baseUrl + "/v1/medicines/lookup"), true, body), LookupResult.class);
+  }
+
+  /** The first page of manufacturers, with the API's defaults. */
+  public ManufacturerPage listManufacturers() {
+    return listManufacturers(new ManufacturerQuery());
+  }
+
+  /** One page of manufacturers with at least one medicine, in ID order. */
+  public ManufacturerPage listManufacturers(ManufacturerQuery query) {
+    return listManufacturerPage(query, query.getCursor());
+  }
+
+  /** Every manufacturer, page after page to the end. */
+  public Iterable<Manufacturer> manufacturers() {
+    return manufacturers(new ManufacturerQuery());
+  }
+
+  /**
+   * Every manufacturer that matches the query, page after page to the end. Each page is fetched as
+   * the loop reaches it. Each new loop starts again from the query's cursor.
+   */
+  public Iterable<Manufacturer> manufacturers(ManufacturerQuery query) {
+    return () -> new ManufacturerPages(query);
+  }
+
+  /** One manufacturer by its ID: a medicine's {@code getManufacturerId()}. */
+  public Manufacturer getManufacturer(int id) {
+    return getJson("/v1/manufacturers/" + id, Map.of(), Manufacturer.class);
+  }
+
   /** The address of a picture, as {@code productImage} gives it. It needs no key. */
   public String imageUrl(String file) {
     return baseUrl + "/v1/images/" + encodePath(file);
@@ -159,7 +205,7 @@ public final class Oushodh {
 
   /** The bytes of a picture, by its file name. The request carries no key. */
   public byte[] getImage(String file) {
-    return send(URI.create(imageUrl(file)), false).body();
+    return send(URI.create(imageUrl(file)), false, null).body();
   }
 
   private Page listPage(MedicineQuery query, @Nullable String cursor) {
@@ -174,13 +220,32 @@ public final class Oushodh {
     }
 
     putIfSet(params, "q", query.getQ());
+    putIfSet(params, "generic", query.getGeneric());
+    putIfSet(params, "form", query.getForm());
+    putIfSet(params, "manufacturer", query.getManufacturer());
 
     return getJson("/v1/medicines", params, Page.class);
   }
 
-  private <T> T getJson(String path, Map<String, String> params, Class<T> type) {
-    Transport.Response response = send(URI.create(baseUrl + path + queryString(params)), true);
+  private ManufacturerPage listManufacturerPage(ManufacturerQuery query, @Nullable String cursor) {
+    Map<String, String> params = new LinkedHashMap<>();
+    Instant since = query.getUpdatedSince();
 
+    putIfSet(params, "limit", query.getLimit());
+    putIfSet(params, "cursor", cursor);
+
+    if (since != null) {
+      params.put("updated_since", since.truncatedTo(ChronoUnit.SECONDS).toString());
+    }
+
+    return getJson("/v1/manufacturers", params, ManufacturerPage.class);
+  }
+
+  private <T> T getJson(String path, Map<String, String> params, Class<T> type) {
+    return parse(send(URI.create(baseUrl + path + queryString(params)), true, null), type);
+  }
+
+  private <T> T parse(Transport.Response response, Class<T> type) {
     try {
       return JSON.readValue(response.body(), type);
     } catch (JacksonException e) {
@@ -189,7 +254,7 @@ public final class Oushodh {
     }
   }
 
-  private Transport.Response send(URI uri, boolean auth) {
+  private Transport.Response send(URI uri, boolean auth, byte @Nullable [] body) {
     Map<String, String> headers = new LinkedHashMap<>();
 
     headers.put("User-Agent", USER_AGENT);
@@ -199,11 +264,18 @@ public final class Oushodh {
       headers.put("Accept", "application/json");
     }
 
+    if (body != null) {
+      headers.put("Content-Type", "application/json");
+    }
+
     for (int attempt = 0; ; attempt++) {
       OushodhException error;
 
       try {
-        Transport.Response response = transport.get(uri, headers, timeout);
+        Transport.Response response =
+            body == null
+                ? transport.get(uri, headers, timeout)
+                : transport.post(uri, headers, body, timeout);
 
         if (response.status() >= 200 && response.status() < 300) {
           return response;
@@ -423,6 +495,40 @@ public final class Oushodh {
 
     @Override
     public Medicine next() {
+      if (!hasNext()) {
+        throw new NoSuchElementException();
+      }
+
+      return items.next();
+    }
+  }
+
+  private final class ManufacturerPages implements Iterator<Manufacturer> {
+    private final ManufacturerQuery query;
+    private @Nullable String cursor;
+    private Iterator<Manufacturer> items = Collections.emptyIterator();
+    private boolean last;
+
+    ManufacturerPages(ManufacturerQuery query) {
+      this.query = query;
+      this.cursor = query.getCursor();
+    }
+
+    @Override
+    public boolean hasNext() {
+      while (!items.hasNext() && !last) {
+        ManufacturerPage page = listManufacturerPage(query, cursor);
+
+        items = page.getItems().iterator();
+        cursor = page.getNext();
+        last = cursor == null;
+      }
+
+      return items.hasNext();
+    }
+
+    @Override
+    public Manufacturer next() {
       if (!hasNext()) {
         throw new NoSuchElementException();
       }

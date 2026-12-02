@@ -9,6 +9,9 @@ public final class MedicineQuery {
   private @Nullable String cursor;
   private @Nullable Instant updatedSince;
   private @Nullable String q;
+  private @Nullable String generic;
+  private @Nullable String form;
+  private @Nullable Integer manufacturer;
 
   /** Medicines on one page, 1 to 500. The API's default is 100. */
   public MedicineQuery limit(int limit) {
@@ -44,6 +47,33 @@ public final class MedicineQuery {
     return this;
   }
 
+  /**
+   * Only medicines with this generic, written as {@code getGenericName()} gives it; any case. The
+   * result is the medicines with this generic.
+   */
+  public MedicineQuery generic(@Nullable String generic) {
+    this.generic = generic;
+
+    return this;
+  }
+
+  /** Only medicines in this dosage form, written as {@code getDosageForm()} gives it; any case. */
+  public MedicineQuery form(@Nullable String form) {
+    this.form = form;
+
+    return this;
+  }
+
+  /**
+   * Only medicines of this manufacturer: its {@code getManufacturerId()}. A division's medicines
+   * count under its company.
+   */
+  public MedicineQuery manufacturer(@Nullable Integer manufacturer) {
+    this.manufacturer = manufacturer;
+
+    return this;
+  }
+
   @Nullable Integer getLimit() {
     return limit;
   }
@@ -58,5 +88,17 @@ public final class MedicineQuery {
 
   @Nullable String getQ() {
     return q;
+  }
+
+  @Nullable String getGeneric() {
+    return generic;
+  }
+
+  @Nullable String getForm() {
+    return form;
+  }
+
+  @Nullable Integer getManufacturer() {
+    return manufacturer;
   }
 }

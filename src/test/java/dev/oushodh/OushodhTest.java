@@ -18,6 +18,9 @@ import dev.oushodh.errors.NotFoundException;
 import dev.oushodh.errors.OushodhException;
 import dev.oushodh.errors.RateLimitException;
 import dev.oushodh.http.Transport;
+import dev.oushodh.models.LookupResult;
+import dev.oushodh.models.Manufacturer;
+import dev.oushodh.models.ManufacturerPage;
 import dev.oushodh.models.Medicine;
 import dev.oushodh.models.MedicineDetail;
 import dev.oushodh.models.Meta;
@@ -80,6 +83,7 @@ class OushodhTest {
         "strength": "500 mg",
         "generic_name": "Paracetamol",
         "manufacturer": "Beximco Pharmaceuticals PLC.",
+        "manufacturer_id": 7,
         "last_updated": "2026-11-09T15:27:34Z",
         "dgda_listed": true,
         "medicine_type": "allopathic",
@@ -107,7 +111,7 @@ class OushodhTest {
     }
   }
 
-  private record Request(String path, String query, Headers headers) {}
+  private record Request(String method, String path, String query, Headers headers, String body) {}
 
   @BeforeEach
   void start() throws IOException {
@@ -119,9 +123,11 @@ class OushodhTest {
         exchange -> {
           requests.add(
               new Request(
+                  exchange.getRequestMethod(),
                   exchange.getRequestURI().getRawPath(),
                   exchange.getRequestURI().getRawQuery(),
-                  exchange.getRequestHeaders()));
+                  exchange.getRequestHeaders(),
+                  new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
 
           Reply reply = replies.isEmpty() ? Reply.error(500, "internal") : replies.poll();
 
@@ -233,6 +239,7 @@ class OushodhTest {
     assertEquals(Instant.parse("2026-11-09T15:27:34Z"), medicine.getLastUpdated());
     assertTrue(medicine.isDgdaListed());
     assertEquals("allopathic", medicine.getMedicineType());
+    assertEquals(7, medicine.getManufacturerId());
     assertEquals(Map.of("kept", true), medicine.getExtra().get("added_later"));
     assertEquals("new", medicine.getPrices().getStrip().getExtra().get("strip_note"));
   }
@@ -292,6 +299,152 @@ class OushodhTest {
   }
 
   @Test
+  void listMedicinesSendsTheFiltersOnlyWhenSet() {
+    replies.add(Reply.json(200, page(null)));
+    replies.add(Reply.json(200, page(null)));
+
+    client().listMedicines(new MedicineQuery().limit(10));
+    client()
+        .listMedicines(new MedicineQuery().generic("Paracetamol").form("Tablet").manufacturer(7));
+
+    assertEquals("limit=10", requests.get(0).query());
+    assertEquals("generic=Paracetamol&form=Tablet&manufacturer=7", requests.get(1).query());
+  }
+
+  @Test
+  void lookupMedicinesPostsTheRefsAndReadsFoundAndMissing() {
+    replies.add(
+        Reply.json(
+            200,
+            "{\"items\":[{\"ref\":\"MED-012933\",\"medicine\":"
+                + MEDICINE
+                + "},"
+                + "{\"ref\":\"MED-0\",\"medicine\":null,\"error\":"
+                + "{\"code\":\"not_found\",\"message\":\"No such medicine\"}}]}"));
+
+    LookupResult result = client().lookupMedicines(List.of("MED-012933", "MED-0"));
+    Request request = requests.get(0);
+    LookupResult.Item found = result.getItems().get(0);
+    LookupResult.Item missing = result.getItems().get(1);
+
+    assertEquals("POST", request.method());
+    assertEquals("/v1/medicines/lookup", request.path());
+    assertEquals("{\"refs\":[\"MED-012933\",\"MED-0\"]}", request.body());
+    assertEquals("application/json", request.headers().getFirst("Content-Type"));
+    assertEquals("Bearer " + KEY, request.headers().getFirst("Authorization"));
+    assertEquals("MED-012933", found.getRef());
+    assertEquals("Napa", found.getMedicine().getBrand());
+    assertNull(found.getError());
+    assertNull(missing.getMedicine());
+    assertEquals("not_found", missing.getError().getCode());
+    assertEquals("No such medicine", missing.getError().getMessage());
+  }
+
+  @Test
+  void lookupMedicinesIsRetriedLikeARead() {
+    replies.add(Reply.error(503, "internal"));
+    replies.add(Reply.json(200, "{\"items\":[]}"));
+
+    client().lookupMedicines(List.of("MED-1"));
+
+    assertEquals(2, requests.size());
+    assertEquals("POST", requests.get(1).method());
+    assertEquals("{\"refs\":[\"MED-1\"]}", requests.get(1).body());
+  }
+
+  private static final String MANUFACTURER =
+      """
+      {
+        "id": 7,
+        "name": "Beximco Pharmaceuticals PLC.",
+        "names": [{"name": "Beximco Pharma", "role": "name"}],
+        "dgda_listed": true,
+        "address": "Dhaka",
+        "licence": "L-1",
+        "licence_bio": null,
+        "licence_non_bio": null,
+        "licence_valid_until": null,
+        "dgda_status": "Active",
+        "medicine_type": "allopathic",
+        "website": "https://www.example.com",
+        "about": {"paragraphs": ["One.", "Two."], "reviewed": false},
+        "medicines": 120,
+        "updated_at": "2026-11-09T15:27:34Z"
+      }
+      """;
+
+  @Test
+  void listManufacturersSendsTheOptionsAndReadsThePage() {
+    replies.add(Reply.json(200, "{\"items\":[" + MANUFACTURER + "],\"next\":\"c2\",\"total\":1}"));
+
+    ManufacturerPage page =
+        client()
+            .listManufacturers(
+                new ManufacturerQuery()
+                    .limit(5)
+                    .cursor("c1")
+                    .updatedSince(Instant.parse("2026-11-08T09:30:00.789Z")));
+    Manufacturer maker = page.getItems().get(0);
+
+    assertEquals("/v1/manufacturers", requests.get(0).path());
+    assertEquals(
+        "limit=5&cursor=c1&updated_since=2026-11-08T09%3A30%3A00Z", requests.get(0).query());
+    assertEquals("c2", page.getNext());
+    assertEquals(1, page.getTotal());
+    assertEquals(7, maker.getId());
+    assertEquals("name", maker.getNames().get(0).getRole());
+    assertEquals("Beximco Pharma", maker.getNames().get(0).getName());
+    assertTrue(maker.isDgdaListed());
+    assertNull(maker.getLicenceBio());
+    assertEquals(List.of("One.", "Two."), maker.getAbout().getParagraphs());
+    assertFalse(maker.getAbout().isReviewed());
+    assertEquals(120, maker.getMedicines());
+    assertEquals(Instant.parse("2026-11-09T15:27:34Z"), maker.getUpdatedAt());
+  }
+
+  @Test
+  void manufacturersPagesToTheEnd() {
+    replies.add(Reply.json(200, "{\"items\":[" + MANUFACTURER + "],\"next\":\"c1\",\"total\":2}"));
+    replies.add(
+        Reply.json(
+            200,
+            "{\"items\":["
+                + MANUFACTURER.replace("\"id\": 7", "\"id\": 8")
+                + "],"
+                + "\"next\":null,\"total\":2}"));
+
+    List<Integer> ids = new ArrayList<>();
+
+    for (Manufacturer maker : client().manufacturers(new ManufacturerQuery().limit(1))) {
+      ids.add(maker.getId());
+    }
+
+    assertEquals(List.of(7, 8), ids);
+    assertEquals("limit=1&cursor=c1", requests.get(1).query());
+  }
+
+  @Test
+  void getManufacturerReadsOneAndNullAbout() {
+    replies.add(
+        Reply.json(
+            200,
+            MANUFACTURER.replace(
+                "{\"paragraphs\": [\"One.\", \"Two.\"], \"reviewed\": false}", "null")));
+
+    Manufacturer maker = client().getManufacturer(7);
+
+    assertEquals("/v1/manufacturers/7", requests.get(0).path());
+    assertNull(maker.getAbout());
+  }
+
+  @Test
+  void getManufacturerMissingIsNotFound() {
+    replies.add(Reply.error(404, "not_found"));
+
+    assertThrows(NotFoundException.class, () -> client().getManufacturer(999));
+  }
+
+  @Test
   void imagesNeedNoKey() {
     byte[] jpeg = {(byte) 0xff, (byte) 0xd8, 1, 2};
 
@@ -310,7 +463,7 @@ class OushodhTest {
     "400, bad_request, dev.oushodh.errors.BadRequestException",
     "401, unauthorized, dev.oushodh.errors.AuthenticationException",
     "403, plan_expired, dev.oushodh.errors.PermissionDeniedException",
-    "403, plan_limit, dev.oushodh.errors.PermissionDeniedException",
+    "403, some_new_code, dev.oushodh.errors.PermissionDeniedException",
     "404, not_found, dev.oushodh.errors.NotFoundException",
     "429, rate_limited, dev.oushodh.errors.RateLimitException",
     "500, internal, dev.oushodh.errors.InternalServerException",

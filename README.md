@@ -24,7 +24,7 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.oushodh:oushodh:0.2.0")
+    implementation("dev.oushodh:oushodh:0.3.0")
 }
 ```
 
@@ -34,7 +34,7 @@ Maven:
 <dependency>
   <groupId>dev.oushodh</groupId>
   <artifactId>oushodh</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
@@ -73,8 +73,8 @@ for (medicine in client.medicines(MedicineQuery().q("napa"))) {
 
 | Package              | What it holds                                                                             |
 | -------------------- | ----------------------------------------------------------------------------------------- |
-| `dev.oushodh`        | `Oushodh`, the client, and `MedicineQuery`, the options of a medicine list.               |
-| `dev.oushodh.models` | `Medicine`, `MedicineDetail`, `Monograph`, `Prices`, `Page`, `SearchResult` and `Meta`.   |
+| `dev.oushodh`        | `Oushodh`, the client, and `MedicineQuery`, `ManufacturerQuery`, the list options.      |
+| `dev.oushodh.models` | `Medicine`, `MedicineDetail`, `Monograph`, `Prices`, `Manufacturer`, `LookupResult`, `Page`, `SearchResult` and `Meta`. |
 | `dev.oushodh.errors` | `OushodhException` and one subclass per error family.                                     |
 | `dev.oushodh.http`   | `Transport`, the interface that sends a request, and `JdkTransport`, the default.         |
 
@@ -107,6 +107,10 @@ The client is safe to share between threads. Build one and keep it.
 | `meta()`                        | `GET /v1/meta`                 | `Meta`               |
 | `listMedicines(query)`          | `GET /v1/medicines`            | `Page`               |
 | `medicines(query)`              | `GET /v1/medicines`, each page | `Iterable<Medicine>` |
+| `lookupMedicines(refs)`         | `POST /v1/medicines/lookup`    | `LookupResult`       |
+| `listManufacturers(query)`      | `GET /v1/manufacturers`        | `ManufacturerPage`   |
+| `manufacturers(query)`          | `GET /v1/manufacturers`, each page | `Iterable<Manufacturer>` |
+| `getManufacturer(id)`           | `GET /v1/manufacturers/{id}`   | `Manufacturer`       |
 | `search(q)`, `search(q, limit)` | `GET /v1/medicines/search`     | `SearchResult`       |
 | `getMedicine(ref)`              | `GET /v1/medicines/{ref}`      | `MedicineDetail`     |
 | `imageUrl(file)`                | none                           | the picture's address |
@@ -128,12 +132,22 @@ System.out.println(meta.getClient() + " reads " + meta.getMedicines() + " medici
 ### listMedicines(query)
 
 One page of medicines, in the order of their permanent number. `MedicineQuery` takes `limit` (1 to 500, default
-100), `cursor`, `updatedSince` and `q`. Leave out what you do not need, or call `listMedicines()` with no query.
+100), `cursor`, `updatedSince`, `q` and three filters. Leave out what you do not need, or call `listMedicines()` with no
+query.
+
+- `generic`: only medicines with this generic name, written as `getGenericName()` gives it; any case.
+- `form`: only medicines in this dosage form, written as `getDosageForm()` gives it; any case.
+- `manufacturer`: only medicines of this manufacturer, by `getManufacturerId()`. A division's medicines count under its
+  company.
+
+Filters combine with each other, with `q` and with `updatedSince`, and are sent only when set.
 
 ```java
 Page page = client.listMedicines(new MedicineQuery().limit(50).q("napa"));
 
 System.out.println(page.getTotal() + " match, next cursor " + page.getNext());
+
+Page tablets = client.listMedicines(new MedicineQuery().generic("Paracetamol").form("Tablet").manufacturer(7));
 ```
 
 ### medicines(query)
@@ -144,6 +158,50 @@ Every medicine that matches the query, page after page to the end. See [Paging](
 for (Medicine medicine : client.medicines(new MedicineQuery().q("paracetamol"))) {
     System.out.println(medicine.getProductName());
 }
+```
+
+### lookupMedicines(refs)
+
+Up to 100 medicines in one call. Each ref is an ID in any profile, an old ID, or a UUID. The items come back in the
+order of the refs. A ref that names no medicine has a `null` medicine and an error: `not_found`, or `ambiguous` (a
+display ID in more than one profile: send the UUID). The answer leaves out the monograph; use `getMedicine` for that.
+
+Each ref counts as one request against the minute and the month, so a batch fits in what is left or is refused whole.
+It is retried like any read. A custom `Transport` must override `post` (see [Android](#android)).
+
+```java
+LookupResult result = client.lookupMedicines(List.of("MED-012933", "01a1ba6f-f4d6-7143-ac84-9376f520eef8"));
+
+for (LookupResult.Item item : result.getItems()) {
+    if (item.getMedicine() != null) {
+        System.out.println(item.getRef() + " " + item.getMedicine().getProductName());
+    } else {
+        System.out.println(item.getRef() + " " + item.getError().getCode());
+    }
+}
+```
+
+### listManufacturers(query) and manufacturers(query)
+
+One page of manufacturers with at least one medicine, in ID order. `ManufacturerQuery` takes `limit` (1 to 500, default
+100), `cursor` and `updatedSince`. `manufacturers()` pages to the end, as `medicines()` does.
+
+```java
+for (Manufacturer maker : client.manufacturers(new ManufacturerQuery().limit(500))) {
+    System.out.println(maker.getId() + " " + maker.getName() + " " + maker.getMedicines());
+}
+```
+
+### getManufacturer(id)
+
+One manufacturer, with its profile and the other names it goes by. `id` is a medicine's `getManufacturerId()`. An
+unknown ID throws `NotFoundException`. `getAbout()` is `null` when there is no profile; `getAbout().isReviewed()` is
+`false` while no person has checked the text.
+
+```java
+Manufacturer maker = client.getManufacturer(medicine.getManufacturerId());
+
+System.out.println(maker.getName() + ", licence " + maker.getLicence());
 ```
 
 ### search(q, limit)
@@ -260,7 +318,7 @@ No error message holds your key.
 
 The SDK retries a `429 rate_limited`, a `5xx` and a network error up to `maxRetries` times. After a `5xx` or a
 network error it waits a little longer each time, with jitter. It never retries any other `4xx`: they give the same
-answer every time. Every route is a `GET`, so a retry is always safe.
+answer every time. Every route is a read (`lookupMedicines` is a `POST` that changes nothing), so a retry is always safe.
 
 Your plan sets how many requests each key may make in a minute (60 a minute on Developer). It also sets how many
 your account may make in a month.
@@ -281,8 +339,7 @@ requests a month, requests a minute per key, the number of API keys, and how man
 term: the API does not enforce it.
 
 `PermissionDeniedException` with the code `plan_expired` means the account's plan has ended, or a production app's key
-has no plan: the free tier runs test apps only. The API no longer sends `plan_limit`: the code is deprecated and stays
-in the spec for one release.
+has no plan: the free tier runs test apps only. The API no longer sends `plan_limit`.
 
 ## Images
 
@@ -320,6 +377,9 @@ val client = Oushodh.builder()
     }
     .build()
 ```
+
+`Transport` has `get` and a `post` method with a default that throws. Override `post` to send a JSON body, or
+`lookupMedicines` throws `UnsupportedOperationException`.
 
 A transport throws an `InterruptedIOException`, such as a `SocketTimeoutException`, when a request times out, and any
 other `IOException` when the network fails. OkHttp already does this.
