@@ -29,8 +29,7 @@ public class Medicine extends Model {
   private @Nullable String dosageForm;
   private @Nullable String strength;
   private @Nullable String genericName;
-  private @Nullable String manufacturer;
-  private @Nullable Integer manufacturerId;
+  private @Nullable Manufacturer manufacturer;
   private Instant lastUpdated = Instant.EPOCH;
   private boolean dgdaListed;
   private @Nullable String medicineType;
@@ -126,16 +125,12 @@ public class Medicine extends Model {
     return genericName;
   }
 
-  public @Nullable String getManufacturer() {
-    return manufacturer;
-  }
-
   /**
-   * The manufacturer's ID for {@code getManufacturer}: the company under its DGDA register name,
-   * also when {@link #getManufacturer()} is a division or another spelling.
+   * The manufacturer, the same object {@code getManufacturer(id)} answers, or {@code null} when the
+   * medicine has none.
    */
-  public @Nullable Integer getManufacturerId() {
-    return manufacturerId;
+  public @Nullable Manufacturer getManufacturer() {
+    return manufacturer;
   }
 
   /** When any field of this record last changed. Sync uses it. */

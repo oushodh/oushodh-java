@@ -52,7 +52,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class Oushodh {
   /** The version of this SDK. */
-  public static final String VERSION = "0.3.0";
+  public static final String VERSION = "0.4.0";
 
   /** The address of the API. */
   public static final String DEFAULT_BASE_URL = "https://api.oushodh.dev";
@@ -193,7 +193,7 @@ public final class Oushodh {
     return () -> new ManufacturerPages(query);
   }
 
-  /** One manufacturer by its ID: a medicine's {@code getManufacturerId()}. */
+  /** One manufacturer by its ID: a medicine's {@code getManufacturer().getId()}. */
   public Manufacturer getManufacturer(int id) {
     return getJson("/v1/manufacturers/" + id, Map.of(), Manufacturer.class);
   }

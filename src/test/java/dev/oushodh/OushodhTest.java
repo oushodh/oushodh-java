@@ -82,8 +82,12 @@ class OushodhTest {
         "dosage_form": "Tablet",
         "strength": "500 mg",
         "generic_name": "Paracetamol",
-        "manufacturer": "Beximco Pharmaceuticals PLC.",
-        "manufacturer_id": 7,
+        "manufacturer": {
+          "id": 7,
+          "name": "Beximco Pharmaceuticals PLC.",
+          "names": [{"name": "Beximco Pharma", "role": "name"}],
+          "about": {"paragraphs": ["One."], "reviewed": false}
+        },
         "last_updated": "2026-11-09T15:27:34Z",
         "dgda_listed": true,
         "medicine_type": "allopathic",
@@ -239,7 +243,10 @@ class OushodhTest {
     assertEquals(Instant.parse("2026-11-09T15:27:34Z"), medicine.getLastUpdated());
     assertTrue(medicine.isDgdaListed());
     assertEquals("allopathic", medicine.getMedicineType());
-    assertEquals(7, medicine.getManufacturerId());
+    assertEquals(7, medicine.getManufacturer().getId());
+    assertEquals("Beximco Pharmaceuticals PLC.", medicine.getManufacturer().getName());
+    assertEquals("Beximco Pharma", medicine.getManufacturer().getNames().get(0).getName());
+    assertEquals(List.of("One."), medicine.getManufacturer().getAbout().getParagraphs());
     assertEquals(Map.of("kept", true), medicine.getExtra().get("added_later"));
     assertEquals("new", medicine.getPrices().getStrip().getExtra().get("strip_note"));
   }
@@ -273,6 +280,17 @@ class OushodhTest {
     assertEquals("q=napa%20500&limit=5", requests.get(0).query());
     assertEquals(41, result.getTotal());
     assertEquals("Napa", result.getItems().get(0).getBrand());
+  }
+
+  @Test
+  void aMedicineWithoutAManufacturerReadsNull() {
+    String none =
+        MEDICINE.replaceAll(
+            "(?s)\"manufacturer\": \\{.*?\\},\\n(\\s+\"last_updated\")",
+            "\"manufacturer\": null,\n$1");
+    replies.add(Reply.json(200, "{\"items\":[" + none + "],\"total\":1}"));
+
+    assertNull(client().search("napa", 5).getItems().get(0).getManufacturer());
   }
 
   @Test

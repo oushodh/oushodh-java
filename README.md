@@ -24,7 +24,7 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.oushodh:oushodh:0.3.0")
+    implementation("dev.oushodh:oushodh:0.4.0")
 }
 ```
 
@@ -34,7 +34,7 @@ Maven:
 <dependency>
   <groupId>dev.oushodh</groupId>
   <artifactId>oushodh</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 
@@ -137,7 +137,7 @@ query.
 
 - `generic`: only medicines with this generic name, written as `getGenericName()` gives it; any case.
 - `form`: only medicines in this dosage form, written as `getDosageForm()` gives it; any case.
-- `manufacturer`: only medicines of this manufacturer, by `getManufacturerId()`. A division's medicines count under its
+- `manufacturer`: only medicines of this manufacturer, by `getManufacturer().getId()`. A division's medicines count under its
   company.
 
 Filters combine with each other, with `q` and with `updatedSince`, and are sent only when set.
@@ -194,12 +194,12 @@ for (Manufacturer maker : client.manufacturers(new ManufacturerQuery().limit(500
 
 ### getManufacturer(id)
 
-One manufacturer, with its profile and the other names it goes by. `id` is a medicine's `getManufacturerId()`. An
+One manufacturer, with its profile and the other names it goes by. `id` is a medicine's `getManufacturer().getId()`; `getManufacturer()` on a medicine is already this object. An
 unknown ID throws `NotFoundException`. `getAbout()` is `null` when there is no profile; `getAbout().isReviewed()` is
 `false` while no person has checked the text.
 
 ```java
-Manufacturer maker = client.getManufacturer(medicine.getManufacturerId());
+Manufacturer maker = client.getManufacturer(39);
 
 System.out.println(maker.getName() + ", licence " + maker.getLicence());
 ```
