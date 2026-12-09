@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add `searchByBarcode` for exact GTIN lookup with paging and manufacturer expansion.
+
 ## 0.4.0 (2 Dec, 2026)
 
 - **Breaking:** `Medicine.getManufacturer()` is now the `Manufacturer` object (what `getManufacturer(id)` answers), or

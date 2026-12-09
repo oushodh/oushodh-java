@@ -294,6 +294,18 @@ class OushodhTest {
   }
 
   @Test
+  void searchByBarcodeSendsCodeAndOptions() {
+    replies.add(Reply.json(200, "{\"items\":[" + MEDICINE + "],\"total\":1}"));
+
+    SearchResult result = client().searchByBarcode("036000291452", 5, 10, "manufacturer");
+
+    assertEquals("/v1/medicines/barcode", requests.get(0).path());
+    assertEquals(
+        "code=036000291452&limit=5&offset=10&expand=manufacturer", requests.get(0).query());
+    assertEquals(1, result.getTotal());
+  }
+
+  @Test
   void getMedicineEscapesTheRefAndReadsTheMonograph() {
     String detail =
         MEDICINE.replace(
