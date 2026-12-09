@@ -151,6 +151,24 @@ public final class Oushodh {
     return getJson("/v1/medicines/search", params, SearchResult.class);
   }
 
+  /** Exact GTIN lookup using the API defaults. */
+  public SearchResult searchByBarcode(String code) {
+    return searchByBarcode(code, null, null, null);
+  }
+
+  /** Exact GTIN lookup with optional paging and manufacturer expansion. */
+  public SearchResult searchByBarcode(
+      String code, @Nullable Integer limit, @Nullable Integer offset, @Nullable String expand) {
+    Map<String, String> params = new LinkedHashMap<>();
+
+    params.put("code", code);
+    if (limit != null) params.put("limit", limit.toString());
+    if (offset != null) params.put("offset", offset.toString());
+    if (expand != null) params.put("expand", expand);
+
+    return getJson("/v1/medicines/barcode", params, SearchResult.class);
+  }
+
   /** One medicine by its ID in any profile, an old ID, or its UUID. */
   public MedicineDetail getMedicine(String ref) {
     return getJson("/v1/medicines/" + encodePath(ref), Map.of(), MedicineDetail.class);
