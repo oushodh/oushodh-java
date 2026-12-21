@@ -13,7 +13,7 @@ public final class MedicineQuery {
   private @Nullable String form;
   private @Nullable Integer manufacturer;
 
-  /** Medicines on one page, 1 to 500. The API's default is 100. */
+  /** Medicines on one page, 1 to 10. The API's default is 10; a bigger number returns 10. */
   public MedicineQuery limit(int limit) {
     this.limit = limit;
 

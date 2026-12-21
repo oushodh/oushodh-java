@@ -41,7 +41,7 @@ Maven:
 ## Quick start
 
 Sign up at [app.oushodh.dev/sign-up](https://app.oushodh.dev/sign-up) with your email or Google. A new account starts
-free: one key on a test app, 1,000 requests a month and 10 a minute. On the API keys page, add a test app, then make a
+free: one key on a test app, 300 requests a month and 10 a minute. On the API keys page, add a test app, then make a
 key for it. A key starts with `oush_` and is shown once. Keep it on your server: a key inside an app can
 be copied out of it. A production app needs a plan; plans start at $5 a month ([pricing](https://oushodh.dev/pricing)).
 
@@ -50,7 +50,7 @@ import dev.oushodh.Oushodh;
 import dev.oushodh.models.Medicine;
 import dev.oushodh.models.SearchResult;
 
-Oushodh client = Oushodh.builder().apiKey("oush_...").build(); // or set OUSHODH_API_KEY and leave out apiKey
+Oushodh client = Oushodh.builder().apiKey("YOUR_API_KEY").build(); // or set OUSHODH_API_KEY and leave out apiKey
 
 SearchResult result = client.search("napa 500", 5);
 
@@ -131,8 +131,8 @@ System.out.println(meta.getClient() + " reads " + meta.getMedicines() + " medici
 
 ### listMedicines(query)
 
-One page of medicines, in the order of their permanent number. `MedicineQuery` takes `limit` (1 to 500, default
-100), `cursor`, `updatedSince`, `q` and three filters. Leave out what you do not need, or call `listMedicines()` with no
+One page of medicines, in the order of their permanent number. `MedicineQuery` takes `limit` (1 to 10, default
+10; a bigger number returns 10), `cursor`, `updatedSince`, `q` and three filters. Leave out what you do not need, or call `listMedicines()` with no
 query.
 
 - `generic`: only medicines with this generic name, written as `getGenericName()` gives it; any case.
@@ -143,7 +143,7 @@ query.
 Filters combine with each other, with `q` and with `updatedSince`, and are sent only when set.
 
 ```java
-Page page = client.listMedicines(new MedicineQuery().limit(50).q("napa"));
+Page page = client.listMedicines(new MedicineQuery().limit(10).q("napa"));
 
 System.out.println(page.getTotal() + " match, next cursor " + page.getNext());
 
@@ -162,7 +162,7 @@ for (Medicine medicine : client.medicines(new MedicineQuery().q("paracetamol")))
 
 ### lookupMedicines(refs)
 
-Up to 100 medicines in one call. Each ref is an ID in any profile, an old ID, or a UUID. The items come back in the
+Up to 10 medicines in one call. Each ref is an ID in any profile, an old ID, or a UUID. The items come back in the
 order of the refs. A ref that names no medicine has a `null` medicine and an error: `not_found`, or `ambiguous` (a
 display ID in more than one profile: send the UUID). The answer leaves out the monograph; use `getMedicine` for that.
 
@@ -183,11 +183,11 @@ for (LookupResult.Item item : result.getItems()) {
 
 ### listManufacturers(query) and manufacturers(query)
 
-One page of manufacturers with at least one medicine, in ID order. `ManufacturerQuery` takes `limit` (1 to 500, default
-100), `cursor` and `updatedSince`. `manufacturers()` pages to the end, as `medicines()` does.
+One page of manufacturers with at least one medicine, in ID order. `ManufacturerQuery` takes `limit` (1 to 10, default
+10), `cursor` and `updatedSince`. `manufacturers()` pages to the end, as `medicines()` does.
 
 ```java
-for (Manufacturer maker : client.manufacturers(new ManufacturerQuery().limit(500))) {
+for (Manufacturer maker : client.manufacturers(new ManufacturerQuery().limit(10))) {
     System.out.println(maker.getId() + " " + maker.getName() + " " + maker.getMedicines());
 }
 ```
@@ -206,7 +206,7 @@ System.out.println(maker.getName() + ", licence " + maker.getLicence());
 
 ### search(q, limit)
 
-The best matches for what a person typed, best match first. `limit` is 1 to 50.
+The best matches for what a person typed, best match first. `limit` is 1 to 10, and a bigger number returns 10.
 
 ```java
 SearchResult result = client.search("napa extra", 10);
@@ -240,10 +240,10 @@ byte[] jpeg = client.getImage("abc.jpg");
 
 ## Search by barcode
 
-Use `searchByBarcode` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 50 (default 20), `offset` defaults to 0, and `expand` may be `manufacturer`.
+Use `searchByBarcode` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 10 (default 10), `offset` defaults to 0, and `expand` may be `manufacturer`. `expand` needs a paid plan: a free key gets `403 plan_required`, so leave it out.
 
 ```java
-SearchResult result = client.searchByBarcode("036000291452", 5, 10, "manufacturer");
+SearchResult result = client.searchByBarcode("036000291452");
 ```
 
 The result uses the same `items` and `total` shape as medicine search. A match identifies a product/package; it does not verify a particular pack's authenticity, batch, or expiry.
@@ -251,12 +251,12 @@ The result uses the same `items` and `total` shape as medicine search. A match i
 ## Paging
 
 `listMedicines()` gives one page: `getItems()`, `getNext()` and `getTotal()`. Pass `getNext()` back as `cursor` for
-the next page. It is `null` on the last page. A page holds 1 to 500 medicines (`limit`, default 100).
+the next page. It is `null` on the last page. A page holds 1 to 10 medicines (`limit`, default 10).
 
 `medicines()` does this for you, page after page to the end. It fetches each page as the loop reaches it:
 
 ```java
-for (Medicine medicine : client.medicines(new MedicineQuery().limit(500))) {
+for (Medicine medicine : client.medicines(new MedicineQuery().limit(10))) {
     save(medicine);
 }
 ```
@@ -275,7 +275,7 @@ Copy the whole database once, then fetch only what changed.
 ```java
 Instant since = loadLastSync(); // null the first time
 
-for (Medicine medicine : client.medicines(new MedicineQuery().limit(500).updatedSince(since))) {
+for (Medicine medicine : client.medicines(new MedicineQuery().limit(10).updatedSince(since))) {
     upsert(medicine.getUuid(), medicine);
 
     if (since == null || medicine.getLastUpdated().isAfter(since)) {
@@ -297,16 +297,17 @@ has `getStatus()` (the HTTP status), `getCode()` (the API's error code) and `get
 the class, never on the message: the message is for people and may change. When the answer is not JSON, the code is `null` and the message is
 `HTTP <status>`.
 
-| Class                       | Status | Code                               |
-| --------------------------- | ------ | ---------------------------------- |
-| `BadRequestException`       | 400    | `bad_request`                      |
-| `AuthenticationException`   | 401    | `unauthorized`                     |
-| `PermissionDeniedException` | 403    | `plan_expired`                     |
-| `NotFoundException`         | 404    | `not_found`                        |
-| `RateLimitException`        | 429    | `rate_limited` or `quota_exceeded` |
-| `InternalServerException`   | 5xx    | `internal`                         |
-| `ApiConnectionException`    | none   | none: the network failed           |
-| `ApiTimeoutException`       | none   | none: the request timed out        |
+| Class                       | Status | Code                                                                      |
+| --------------------------- | ------ | ------------------------------------------------------------------------- |
+| `BadRequestException`       | 400    | `bad_request`, `invalid_cursor`                                           |
+| `AuthenticationException`   | 401    | `unauthorized`                                                            |
+| `PermissionDeniedException` | 403    | `plan_required`, `plan_expired`                                           |
+| `NotFoundException`         | 404    | `not_found`                                                               |
+| `OushodhException`          | 413    | `body_too_large`                                                          |
+| `RateLimitException`        | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `sweep_paused`, `daily_limit` |
+| `InternalServerException`   | 5xx    | `internal`, `busy` (503)                                                  |
+| `ApiConnectionException`    | none   | none: the network failed                                                  |
+| `ApiTimeoutException`       | none   | none: the request timed out                                               |
 
 ```java
 try {
@@ -333,22 +334,25 @@ answer every time. Every route is a read (`lookupMedicines` is a `POST` that cha
 Your plan sets how many requests each key may make in a minute (60 a minute on Developer). It also sets how many
 your account may make in a month.
 
-An account with no plan is on the free tier: test apps only, one key, 10 requests a minute and 1,000 a month for the
-whole account. On a plan, a test app's keys run at 10 a minute and share 5,000 requests a month.
+An account with no plan is on the free tier: test apps only, one key, 10 requests a minute and 300 a month for the
+whole account. On a plan, a test app's keys run at 10 a minute and share the plan's monthly requests.
 
 - Over the minute's limit, the API answers `429 rate_limited`. The `Retry-After` header says how many seconds to wait.
   The SDK waits that long and tries again.
-- When the month's requests are used up, the API answers `429 quota_exceeded` until the next month. The SDK throws
-  `RateLimitException` at once and does not wait. `getRetryAfter()` holds the seconds to the next month.
+- `429 quota_exceeded` means the month's requests are used up. `Retry-After` runs to the start of next month.
+- `429 daily_page_limit`, `sweep_paused` and `daily_limit` mean a daily cap. `Retry-After` runs to midnight in
+  Bangladesh (Asia/Dhaka).
+- For those four codes the SDK throws `RateLimitException` at once and does not wait. `getRetryAfter()` holds the
+  seconds.
 
 ## Plans
 
-Every plan reads every medicine: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in
-requests a month, requests a minute per key, the number of API keys, and how many production apps the licence allows
-(Developer 1, Team up to 5, Agency unlimited, Custom as agreed in writing). The production-app limit is a licence
-term: the API does not enforce it.
+Every plan reads the same medicines: lists, search, lookups by ID, images and `updated_since` sync. Plans differ in
+requests a month, requests a minute per key, the number of API keys, and how many production apps the account may have
+(Developer 1, Team up to 5, Custom as agreed in writing). The portal enforces the limit and answers `403 app_limit`.
 
-`PermissionDeniedException` with the code `plan_expired` means the account's plan has ended, or a production app's key
+`PermissionDeniedException` with the code `plan_required` means the call needs a paid plan: the manufacturer endpoints
+and `expand=manufacturer`. With the code `plan_expired` it means the account's plan has ended, or a production app's key
 has no plan: the free tier runs test apps only. The API no longer sends `plan_limit`.
 
 ## Images

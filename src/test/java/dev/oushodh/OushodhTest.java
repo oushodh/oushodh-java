@@ -216,7 +216,7 @@ class OushodhTest {
         client()
             .listMedicines(
                 new MedicineQuery()
-                    .limit(500)
+                    .limit(10)
                     .cursor("abc")
                     .updatedSince(Instant.parse("2026-11-08T09:30:00.789Z"))
                     .q("napa 500"));
@@ -225,8 +225,7 @@ class OushodhTest {
 
     assertEquals("/v1/medicines", request.path());
     assertEquals(
-        "limit=500&cursor=abc&updated_since=2026-11-08T09%3A30%3A00Z&q=napa%20500",
-        request.query());
+        "limit=10&cursor=abc&updated_since=2026-11-08T09%3A30%3A00Z&q=napa%20500", request.query());
     assertNull(result.getNext());
     assertEquals(3, result.getTotal());
     assertEquals("MED-012933", medicine.getId());
@@ -493,6 +492,10 @@ class OushodhTest {
     "400, bad_request, dev.oushodh.errors.BadRequestException",
     "401, unauthorized, dev.oushodh.errors.AuthenticationException",
     "403, plan_expired, dev.oushodh.errors.PermissionDeniedException",
+    "403, plan_required, dev.oushodh.errors.PermissionDeniedException",
+    "400, invalid_cursor, dev.oushodh.errors.BadRequestException",
+    "413, body_too_large, dev.oushodh.errors.OushodhException",
+    "503, busy, dev.oushodh.errors.InternalServerException",
     "403, some_new_code, dev.oushodh.errors.PermissionDeniedException",
     "404, not_found, dev.oushodh.errors.NotFoundException",
     "429, rate_limited, dev.oushodh.errors.RateLimitException",
@@ -536,6 +539,18 @@ class OushodhTest {
     assertEquals(1, requests.size());
     assertEquals("quota_exceeded", error.getCode());
     assertEquals(1728000L, error.getRetryAfter());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"quota_exceeded", "daily_page_limit", "sweep_paused", "daily_limit"})
+  void longWaitLimitsAreNotRetried(String code) {
+    replies.add(Reply.error(429, code).header("Retry-After", "40000"));
+
+    RateLimitException error = assertThrows(RateLimitException.class, () -> client().meta());
+
+    assertEquals(1, requests.size());
+    assertEquals(code, error.getCode());
+    assertEquals(40000L, error.getRetryAfter());
   }
 
   @Test

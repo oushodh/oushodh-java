@@ -3,8 +3,10 @@ package dev.oushodh.errors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 429 {@code rate_limited} or {@code quota_exceeded}. {@link #getRetryAfter()} is the seconds to
- * wait. For {@code quota_exceeded} it is the seconds to the start of next month.
+ * 429 {@code rate_limited}, {@code quota_exceeded}, {@code daily_page_limit}, {@code sweep_paused}
+ * or {@code daily_limit}. {@link #getRetryAfter()} is the seconds to wait. Only {@code
+ * rate_limited} is retried: for {@code quota_exceeded} it runs to the start of next month, and for
+ * the daily codes to midnight in Asia/Dhaka.
  */
 public class RateLimitException extends OushodhException {
   private static final long serialVersionUID = 1L;
