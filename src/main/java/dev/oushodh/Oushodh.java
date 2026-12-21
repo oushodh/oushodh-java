@@ -46,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
  * The Oushodh API client. Build one with {@link #builder()}. It is safe to share between threads.
  *
  * <pre>{@code
- * Oushodh client = Oushodh.builder().apiKey("oush_...").build();
+ * Oushodh client = Oushodh.builder().apiKey("YOUR_API_KEY").build();
  * SearchResult result = client.search("napa 500");
  * }</pre>
  */
@@ -138,15 +138,31 @@ public final class Oushodh {
     return search(q, null);
   }
 
-  /** At most {@code limit} (1 to 50) best matches for what a person typed, best match first. */
+  /** At most {@code limit} (1 to 10) best matches for what a person typed, best match first. */
   public SearchResult search(String q, @Nullable Integer limit) {
-    Map<String, String> params = new LinkedHashMap<>();
-
-    params.put("q", q);
+    SearchQuery query = new SearchQuery(q);
 
     if (limit != null) {
-      params.put("limit", limit.toString());
+      query.limit(limit);
     }
+
+    return search(query);
+  }
+
+  /**
+   * The best matches for what a person typed, best match first, with paging by {@code offset} and
+   * the filters of {@link SearchQuery}. Search has no cursor.
+   */
+  public SearchResult search(SearchQuery query) {
+    Map<String, String> params = new LinkedHashMap<>();
+
+    params.put("q", query.getQ());
+    putIfSet(params, "limit", query.getLimit());
+    putIfSet(params, "offset", query.getOffset());
+    putIfSet(params, "form", query.getForm());
+    putIfSet(params, "manufacturer", query.getManufacturer());
+    putIfSet(params, "type", query.getType());
+    putIfSet(params, "dgda_listed", query.getDgdaListed());
 
     return getJson("/v1/medicines/search", params, SearchResult.class);
   }
@@ -175,7 +191,7 @@ public final class Oushodh {
   }
 
   /**
-   * Up to 100 medicines by ID, old ID or UUID in one call. The items come back in the order of the
+   * Up to 10 medicines by ID, old ID or UUID in one call. The items come back in the order of the
    * refs. A ref that names no medicine has a {@code null} medicine and an error, not an exception.
    * Each ref counts as one request against the minute and the month, so a batch fits in what is
    * left or is refused whole. Retried like any read. It needs a {@link Transport} that supports
@@ -241,6 +257,8 @@ public final class Oushodh {
     putIfSet(params, "generic", query.getGeneric());
     putIfSet(params, "form", query.getForm());
     putIfSet(params, "manufacturer", query.getManufacturer());
+    putIfSet(params, "type", query.getType());
+    putIfSet(params, "dgda_listed", query.getDgdaListed());
 
     return getJson("/v1/medicines", params, Page.class);
   }
@@ -331,7 +349,8 @@ public final class Oushodh {
       return -1;
     }
 
-    // quota_exceeded waits until next month, so only rate_limited is retried.
+    // quota_exceeded, daily_page_limit, sweep_paused and daily_limit wait until the month end or
+    // the Dhaka midnight, so only rate_limited is retried.
     if (error instanceof RateLimitException rateLimit) {
       if (!"rate_limited".equals(rateLimit.getCode())) {
         return -1;

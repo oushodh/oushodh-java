@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `search(SearchQuery)` takes `offset` to page through the matches, and the filters `form`, `manufacturer`, `type` and `dgdaListed`.
+- `MedicineQuery` takes `type` and `dgdaListed`.
+- `Medicine.getDisplayBrand()`: the brand to show people. The API has always sent it.
+- Docs and comments match the API: free plan 300 requests a month, pages and lookups of at most 10, `403 app_limit`, no Agency plan.
+- Document every API error code. `daily_page_limit`, `sweep_paused` and `daily_limit` are not retried, like `quota_exceeded`.
 - Add `searchByBarcode` for exact GTIN lookup with paging and manufacturer expansion.
 
 ## 0.4.0 (2 Dec, 2026)

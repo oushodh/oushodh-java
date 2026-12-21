@@ -13,6 +13,7 @@ public class Medicine extends Model {
   private String id = "";
   private String uuid = "";
   private String brand = "";
+  private @Nullable String displayBrand;
   private @Nullable String category;
   private String productName = "";
   private @Nullable String productImage;
@@ -48,6 +49,15 @@ public class Medicine extends Model {
 
   public String getBrand() {
     return brand;
+  }
+
+  /**
+   * The brand to show people: another source's spelling, or {@code getBrand()} without the dosage
+   * form and strength its own fields already state. The API always sends it, so {@code null} only
+   * means a response without the field.
+   */
+  public @Nullable String getDisplayBrand() {
+    return displayBrand;
   }
 
   /** Reserved for a symptom category. {@code null} for every medicine today. */

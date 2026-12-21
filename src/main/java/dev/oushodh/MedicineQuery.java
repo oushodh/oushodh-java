@@ -12,8 +12,10 @@ public final class MedicineQuery {
   private @Nullable String generic;
   private @Nullable String form;
   private @Nullable Integer manufacturer;
+  private @Nullable String type;
+  private @Nullable Boolean dgdaListed;
 
-  /** Medicines on one page, 1 to 500. The API's default is 100. */
+  /** Medicines on one page, 1 to 10. The API's default is 10; a bigger number returns 10. */
   public MedicineQuery limit(int limit) {
     this.limit = limit;
 
@@ -74,6 +76,24 @@ public final class MedicineQuery {
     return this;
   }
 
+  /**
+   * Only medicines of this medicine system, as {@code getMedicineType()} gives it: {@code
+   * allopathic}, {@code homoeopathic}, {@code herbal}, {@code ayurvedic} or {@code unani}. Another
+   * value answers 400 with the allowed ones.
+   */
+  public MedicineQuery type(@Nullable String type) {
+    this.type = type;
+
+    return this;
+  }
+
+  /** {@code true}: only medicines on the DGDA register. {@code false}: only those not on it. */
+  public MedicineQuery dgdaListed(@Nullable Boolean dgdaListed) {
+    this.dgdaListed = dgdaListed;
+
+    return this;
+  }
+
   @Nullable Integer getLimit() {
     return limit;
   }
@@ -100,5 +120,13 @@ public final class MedicineQuery {
 
   @Nullable Integer getManufacturer() {
     return manufacturer;
+  }
+
+  @Nullable String getType() {
+    return type;
+  }
+
+  @Nullable Boolean getDgdaListed() {
+    return dgdaListed;
   }
 }

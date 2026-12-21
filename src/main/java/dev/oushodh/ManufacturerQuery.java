@@ -12,7 +12,7 @@ public final class ManufacturerQuery {
   private @Nullable String cursor;
   private @Nullable Instant updatedSince;
 
-  /** Manufacturers on one page, 1 to 500. The API's default is 100. */
+  /** Manufacturers on one page, 1 to 10. The API's default is 10; a bigger number returns 10. */
   public ManufacturerQuery limit(int limit) {
     this.limit = limit;
 
