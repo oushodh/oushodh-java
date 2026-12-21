@@ -111,7 +111,7 @@ The client is safe to share between threads. Build one and keep it.
 | `listManufacturers(query)`      | `GET /v1/manufacturers`        | `ManufacturerPage`   |
 | `manufacturers(query)`          | `GET /v1/manufacturers`, each page | `Iterable<Manufacturer>` |
 | `getManufacturer(id)`           | `GET /v1/manufacturers/{id}`   | `Manufacturer`       |
-| `search(q)`, `search(q, limit)` | `GET /v1/medicines/search`     | `SearchResult`       |
+| `search(q)`, `search(q, limit)`, `search(query)` | `GET /v1/medicines/search` | `SearchResult`       |
 | `getMedicine(ref)`              | `GET /v1/medicines/{ref}`      | `MedicineDetail`     |
 | `imageUrl(file)`                | none                           | the picture's address |
 | `getImage(file)`                | `GET /v1/images/{file}`        | the picture's bytes  |
@@ -132,13 +132,15 @@ System.out.println(meta.getClient() + " reads " + meta.getMedicines() + " medici
 ### listMedicines(query)
 
 One page of medicines, in the order of their permanent number. `MedicineQuery` takes `limit` (1 to 10, default
-10; a bigger number returns 10), `cursor`, `updatedSince`, `q` and three filters. Leave out what you do not need, or call `listMedicines()` with no
+10; a bigger number returns 10), `cursor`, `updatedSince`, `q` and five filters. Leave out what you do not need, or call `listMedicines()` with no
 query.
 
 - `generic`: only medicines with this generic name, written as `getGenericName()` gives it; any case.
 - `form`: only medicines in this dosage form, written as `getDosageForm()` gives it; any case.
 - `manufacturer`: only medicines of this manufacturer, by `getManufacturer().getId()`. A division's medicines count under its
   company.
+- `type`: only medicines of this medicine system: `allopathic`, `homoeopathic`, `herbal`, `ayurvedic` or `unani`.
+- `dgdaListed`: `true` keeps only medicines on the DGDA register. `false` keeps only those not on it.
 
 Filters combine with each other, with `q` and with `updatedSince`, and are sent only when set.
 
@@ -204,7 +206,7 @@ Manufacturer maker = client.getManufacturer(39);
 System.out.println(maker.getName() + ", licence " + maker.getLicence());
 ```
 
-### search(q, limit)
+### search(q, limit) and search(query)
 
 The best matches for what a person typed, best match first. `limit` is 1 to 10, and a bigger number returns 10.
 
@@ -213,6 +215,17 @@ SearchResult result = client.search("napa extra", 10);
 
 System.out.println(result.getTotal() + " match");
 ```
+
+`search(new SearchQuery(q))` adds `offset` and the filters. `offset` skips that many of the best matches, so
+`limit(10).offset(10)` gives matches 11 to 20. The filters are `form`, `manufacturer`, `type` and `dgdaListed`, as in
+`listMedicines`. Each is sent only when set.
+
+```java
+SearchResult next =
+    client.search(new SearchQuery("napa").limit(10).offset(10).form("Tablet").type("allopathic").dgdaListed(true));
+```
+
+`Medicine.getDisplayBrand()` is the brand to show people. Use it in place of `getBrand()` in a list or a search box.
 
 ### getMedicine(ref)
 
@@ -263,7 +276,7 @@ for (Medicine medicine : client.medicines(new MedicineQuery().limit(10))) {
 
 To get a `Stream`, use `StreamSupport.stream(client.medicines(query).spliterator(), false)`.
 
-Search has no cursor. To page every match, use `medicines(new MedicineQuery().q(...))`.
+Search has no cursor. Page it with `offset`, or use `medicines(new MedicineQuery().q(...))` to read every match.
 
 ## Sync
 

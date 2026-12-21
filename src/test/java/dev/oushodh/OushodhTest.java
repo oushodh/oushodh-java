@@ -60,6 +60,7 @@ class OushodhTest {
         "id": "MED-012933",
         "uuid": "01a1ba6f-f4d6-7143-ac84-9376f520eef8",
         "brand": "Napa",
+        "display_brand": "Napa",
         "category": null,
         "product_name": "Napa 500 mg Tablet",
         "product_image": "https://api.oushodh.dev/v1/images/abc.jpg",
@@ -279,6 +280,62 @@ class OushodhTest {
     assertEquals("q=napa%20500&limit=5", requests.get(0).query());
     assertEquals(41, result.getTotal());
     assertEquals("Napa", result.getItems().get(0).getBrand());
+  }
+
+  @Test
+  void searchSendsOffsetAndTheFiltersOnlyWhenSet() {
+    replies.add(Reply.json(200, "{\"items\":[],\"total\":0}"));
+    replies.add(Reply.json(200, "{\"items\":[],\"total\":0}"));
+
+    client()
+        .search(
+            new SearchQuery("napa")
+                .limit(10)
+                .offset(20)
+                .form("Tablet")
+                .manufacturer(42)
+                .type("allopathic")
+                .dgdaListed(false));
+    client().search(new SearchQuery("napa"));
+
+    assertEquals(
+        "q=napa&limit=10&offset=20&form=Tablet&manufacturer=42&type=allopathic&dgda_listed=false",
+        requests.get(0).query());
+    assertEquals("q=napa", requests.get(1).query());
+  }
+
+  @Test
+  void searchWithoutTheNewArgumentsSendsTheSameRequest() {
+    replies.add(Reply.json(200, "{\"items\":[],\"total\":0}"));
+    replies.add(Reply.json(200, "{\"items\":[],\"total\":0}"));
+
+    client().search("napa");
+    client().search("napa", 5);
+
+    assertEquals("q=napa", requests.get(0).query());
+    assertEquals("q=napa&limit=5", requests.get(1).query());
+  }
+
+  @Test
+  void listMedicinesSendsTypeAndDgdaListed() {
+    replies.add(Reply.json(200, page(null)));
+
+    client().listMedicines(new MedicineQuery().type("herbal").dgdaListed(true));
+
+    assertEquals("type=herbal&dgda_listed=true", requests.get(0).query());
+  }
+
+  @Test
+  void displayBrandIsReadWhenPresentNullOrAbsent() {
+    String nulled = MEDICINE.replace("\"display_brand\": \"Napa\"", "\"display_brand\": null");
+    String absent = MEDICINE.replaceAll("\\s*\"display_brand\": \"Napa\",", "");
+    replies.add(Reply.json(200, "{\"items\":[" + MEDICINE + "],\"total\":1}"));
+    replies.add(Reply.json(200, "{\"items\":[" + nulled + "],\"total\":1}"));
+    replies.add(Reply.json(200, "{\"items\":[" + absent + "],\"total\":1}"));
+
+    assertEquals("Napa", client().search("napa").getItems().get(0).getDisplayBrand());
+    assertNull(client().search("napa").getItems().get(0).getDisplayBrand());
+    assertNull(client().search("napa").getItems().get(0).getDisplayBrand());
   }
 
   @Test

@@ -140,13 +140,29 @@ public final class Oushodh {
 
   /** At most {@code limit} (1 to 10) best matches for what a person typed, best match first. */
   public SearchResult search(String q, @Nullable Integer limit) {
-    Map<String, String> params = new LinkedHashMap<>();
-
-    params.put("q", q);
+    SearchQuery query = new SearchQuery(q);
 
     if (limit != null) {
-      params.put("limit", limit.toString());
+      query.limit(limit);
     }
+
+    return search(query);
+  }
+
+  /**
+   * The best matches for what a person typed, best match first, with paging by {@code offset} and
+   * the filters of {@link SearchQuery}. Search has no cursor.
+   */
+  public SearchResult search(SearchQuery query) {
+    Map<String, String> params = new LinkedHashMap<>();
+
+    params.put("q", query.getQ());
+    putIfSet(params, "limit", query.getLimit());
+    putIfSet(params, "offset", query.getOffset());
+    putIfSet(params, "form", query.getForm());
+    putIfSet(params, "manufacturer", query.getManufacturer());
+    putIfSet(params, "type", query.getType());
+    putIfSet(params, "dgda_listed", query.getDgdaListed());
 
     return getJson("/v1/medicines/search", params, SearchResult.class);
   }
@@ -241,6 +257,8 @@ public final class Oushodh {
     putIfSet(params, "generic", query.getGeneric());
     putIfSet(params, "form", query.getForm());
     putIfSet(params, "manufacturer", query.getManufacturer());
+    putIfSet(params, "type", query.getType());
+    putIfSet(params, "dgda_listed", query.getDgdaListed());
 
     return getJson("/v1/medicines", params, Page.class);
   }
