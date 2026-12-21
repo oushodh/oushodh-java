@@ -24,7 +24,7 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.oushodh:oushodh:0.4.0")
+    implementation("dev.oushodh:oushodh:0.5.0")
 }
 ```
 
@@ -34,7 +34,7 @@ Maven:
 <dependency>
   <groupId>dev.oushodh</groupId>
   <artifactId>oushodh</artifactId>
-  <version>0.4.0</version>
+  <version>0.5.0</version>
 </dependency>
 ```
 
