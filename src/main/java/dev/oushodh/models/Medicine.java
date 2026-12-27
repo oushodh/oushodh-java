@@ -136,8 +136,8 @@ public class Medicine extends Model {
   }
 
   /**
-   * The manufacturer, the same object {@code getManufacturer(id)} answers, or {@code null} when the
-   * medicine has none.
+   * The manufacturer's id and name, or {@code null} when the medicine has none. {@code
+   * getManufacturer(id)} reads the whole object.
    */
   public @Nullable Manufacturer getManufacturer() {
     return manufacturer;
