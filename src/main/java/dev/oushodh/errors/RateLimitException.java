@@ -4,9 +4,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * 429 {@code rate_limited}, {@code quota_exceeded}, {@code daily_page_limit}, {@code
- * daily_search_limit}, {@code sweep_paused} or {@code daily_limit}. {@link #getRetryAfter()} is the seconds to wait. Only {@code
- * rate_limited} is retried: for {@code quota_exceeded} it runs to the start of next month, and for
- * the daily codes to midnight in Asia/Dhaka.
+ * daily_search_limit}, {@code sweep_paused} or {@code daily_limit}. {@link #getRetryAfter()} is the
+ * seconds to wait. Only {@code rate_limited} is retried: for {@code quota_exceeded} it runs to the
+ * start of next month, and for the daily codes to midnight in Asia/Dhaka.
  */
 public class RateLimitException extends OushodhException {
   private static final long serialVersionUID = 1L;
