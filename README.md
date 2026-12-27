@@ -112,6 +112,7 @@ The client is safe to share between threads. Build one and keep it.
 | `manufacturers(query)`          | `GET /v1/manufacturers`, each page | `Iterable<Manufacturer>` |
 | `getManufacturer(id)`           | `GET /v1/manufacturers/{id}`   | `Manufacturer`       |
 | `search(q)`, `search(q, limit)`, `search(query)` | `GET /v1/medicines/search` | `SearchResult`       |
+| `searchByBarcode(code)`, `searchByBarcode(code, limit, offset, expand)` | `GET /v1/medicines/barcode` | `SearchResult` |
 | `getMedicine(ref)`              | `GET /v1/medicines/{ref}`      | `MedicineDetail`     |
 | `imageUrl(file)`                | none                           | the picture's address |
 | `getImage(file)`                | `GET /v1/images/{file}`        | the picture's bytes  |
@@ -317,7 +318,7 @@ the class, never on the message: the message is for people and may change. When 
 | `PermissionDeniedException` | 403    | `plan_required`, `plan_expired`                                           |
 | `NotFoundException`         | 404    | `not_found`                                                               |
 | `OushodhException`          | 413    | `body_too_large`                                                          |
-| `RateLimitException`        | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `sweep_paused`, `daily_limit` |
+| `RateLimitException`        | 429    | `rate_limited`, `quota_exceeded`, `daily_page_limit`, `daily_search_limit`, `sweep_paused`, `daily_limit` |
 | `InternalServerException`   | 5xx    | `internal`, `busy` (503)                                                  |
 | `ApiConnectionException`    | none   | none: the network failed                                                  |
 | `ApiTimeoutException`       | none   | none: the request timed out                                               |
@@ -353,9 +354,9 @@ whole account. On a plan, a test app's keys run at 10 a minute and share the pla
 - Over the minute's limit, the API answers `429 rate_limited`. The `Retry-After` header says how many seconds to wait.
   The SDK waits that long and tries again.
 - `429 quota_exceeded` means the month's requests are used up. `Retry-After` runs to the start of next month.
-- `429 daily_page_limit`, `sweep_paused` and `daily_limit` mean a daily cap. `Retry-After` runs to midnight in
-  Bangladesh (Asia/Dhaka).
-- For those four codes the SDK throws `RateLimitException` at once and does not wait. `getRetryAfter()` holds the
+- `429 daily_page_limit`, `daily_search_limit`, `sweep_paused` and `daily_limit` mean a daily cap. `Retry-After` runs to
+  midnight in Bangladesh (Asia/Dhaka).
+- For those five codes the SDK throws `RateLimitException` at once and does not wait. `getRetryAfter()` holds the
   seconds.
 
 ## Plans
