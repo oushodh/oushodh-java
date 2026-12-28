@@ -197,7 +197,8 @@ for (Manufacturer maker : client.manufacturers(new ManufacturerQuery().limit(10)
 
 ### getManufacturer(id)
 
-One manufacturer, with its profile and the other names it goes by. `id` is a medicine's `getManufacturer().getId()`; `getManufacturer()` on a medicine is already this object. An
+One manufacturer, with its profile and the other names it goes by. `id` is a medicine's `getManufacturer().getId()`; on a medicine, only the `id`
+and the name are filled, so call this for the rest. An
 unknown ID throws `NotFoundException`. `getAbout()` is `null` when there is no profile; `getAbout().isReviewed()` is
 `false` while no person has checked the text.
 
