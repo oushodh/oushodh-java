@@ -2,15 +2,19 @@ package dev.oushodh.models;
 
 import java.util.List;
 
-/** The best matches for a search, from {@code GET /v1/medicines/search}. */
-public final class SearchResult extends Model {
-  private List<Medicine> items = List.of();
+/**
+ * The best matches for a search.
+ *
+ * @param <T> the record: a card, or the whole medicine
+ */
+public final class SearchResult<T> extends Model {
+  private List<T> items = List.of();
   private int total;
 
   SearchResult() {}
 
   /** The best matches first, at most {@code limit}. */
-  public List<Medicine> getItems() {
+  public List<T> getItems() {
     return items;
   }
 

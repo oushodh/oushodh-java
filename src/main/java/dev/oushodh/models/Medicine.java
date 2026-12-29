@@ -1,55 +1,28 @@
 package dev.oushodh.models;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One medicine: one brand in one strength and dosage form. A value no source gives is {@code null},
- * never a blank, a zero or an estimate.
+ * The whole record of one medicine: one brand in one strength and dosage form. A value no source
+ * gives is {@code null}, never a blank, a zero or an estimate.
  */
-public class Medicine extends Model {
-  private String id = "";
-  private String uuid = "";
-  private String brand = "";
+public class Medicine extends MedicineCard {
   private @Nullable String displayBrand;
   private @Nullable String category;
-  private String productName = "";
-  private @Nullable String productImage;
   private List<String> images = List.of();
   private @Nullable String unit;
   private @Nullable String size;
-  private @Nullable BigDecimal price;
-  private @Nullable String pricePer;
   private @Nullable String priceSource;
   private List<UnitPrice> unitPrices = List.of();
   private Prices prices = new Prices();
   private @Nullable String descriptionEn;
   private @Nullable String descriptionBn;
-  private @Nullable String dosageForm;
-  private @Nullable String strength;
-  private @Nullable String genericName;
-  private @Nullable Manufacturer manufacturer;
-  private Instant lastUpdated = Instant.EPOCH;
   private boolean dgdaListed;
   private @Nullable String medicineType;
 
   Medicine() {}
-
-  /** The medicine's ID in your account's ID profile, such as {@code MED-012933}. */
-  public String getId() {
-    return id;
-  }
-
-  /** The key that never changes. Store it to match a medicine across syncs. */
-  public String getUuid() {
-    return uuid;
-  }
-
-  public String getBrand() {
-    return brand;
-  }
 
   /**
    * The brand to show people: another source's spelling, or {@code getBrand()} without the dosage
@@ -65,16 +38,6 @@ public class Medicine extends Model {
     return category;
   }
 
-  /** Brand, strength and dosage form together, such as {@code Napa 500 mg Tablet}. */
-  public String getProductName() {
-    return productName;
-  }
-
-  /** The address of the medicine's picture. {@code null} when there is none. */
-  public @Nullable String getProductImage() {
-    return productImage;
-  }
-
   /** Every picture of the medicine, {@code productImage} first. */
   public List<String> getImages() {
     return images;
@@ -88,16 +51,6 @@ public class Medicine extends Model {
   /** The pack's size, such as {@code 10 Tablets} or {@code 200 ml}. */
   public @Nullable String getSize() {
     return size;
-  }
-
-  /** MRP in BDT of what {@link #getPricePer()} names. Kept for older clients: read prices. */
-  public @Nullable BigDecimal getPrice() {
-    return price;
-  }
-
-  /** What {@link #getPrice()} buys. Kept for older clients: read prices. */
-  public @Nullable String getPricePer() {
-    return pricePer;
   }
 
   /** Where the price comes from. */
@@ -121,31 +74,6 @@ public class Medicine extends Model {
 
   public @Nullable String getDescriptionBn() {
     return descriptionBn;
-  }
-
-  public @Nullable String getDosageForm() {
-    return dosageForm;
-  }
-
-  public @Nullable String getStrength() {
-    return strength;
-  }
-
-  public @Nullable String getGenericName() {
-    return genericName;
-  }
-
-  /**
-   * The manufacturer's id and name, or {@code null} when the medicine has none. {@code
-   * getManufacturer(id)} reads the whole object.
-   */
-  public @Nullable Manufacturer getManufacturer() {
-    return manufacturer;
-  }
-
-  /** When any field of this record last changed. Sync uses it. */
-  public Instant getLastUpdated() {
-    return lastUpdated;
   }
 
   /** {@code true} when a DGDA registration (DAR number) links to the medicine. */

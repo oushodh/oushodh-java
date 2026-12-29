@@ -14,6 +14,7 @@ public final class SearchQuery {
   private @Nullable Integer manufacturer;
   private @Nullable String type;
   private @Nullable Boolean dgdaListed;
+  private @Nullable String expand;
 
   /** What the person typed: brand, generic, manufacturer or alternate-name words, or an ID. */
   public SearchQuery(String q) {
@@ -66,6 +67,16 @@ public final class SearchQuery {
     return this;
   }
 
+  /**
+   * {@code manufacturer} gives each medicine's whole manufacturer in place of its ID and name. It
+   * needs a paid plan.
+   */
+  public SearchQuery expand(@Nullable String expand) {
+    this.expand = expand;
+
+    return this;
+  }
+
   String getQ() {
     return q;
   }
@@ -92,5 +103,9 @@ public final class SearchQuery {
 
   @Nullable Boolean getDgdaListed() {
     return dgdaListed;
+  }
+
+  @Nullable String getExpand() {
+    return expand;
   }
 }

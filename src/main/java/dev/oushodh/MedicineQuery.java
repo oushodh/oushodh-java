@@ -14,6 +14,7 @@ public final class MedicineQuery {
   private @Nullable Integer manufacturer;
   private @Nullable String type;
   private @Nullable Boolean dgdaListed;
+  private @Nullable String expand;
 
   /** Medicines on one page, 1 to 10. The API's default is 10; a bigger number returns 10. */
   public MedicineQuery limit(int limit) {
@@ -94,6 +95,16 @@ public final class MedicineQuery {
     return this;
   }
 
+  /**
+   * {@code manufacturer} gives each medicine's whole manufacturer in place of its ID and name. It
+   * needs a paid plan.
+   */
+  public MedicineQuery expand(@Nullable String expand) {
+    this.expand = expand;
+
+    return this;
+  }
+
   @Nullable Integer getLimit() {
     return limit;
   }
@@ -128,5 +139,9 @@ public final class MedicineQuery {
 
   @Nullable Boolean getDgdaListed() {
     return dgdaListed;
+  }
+
+  @Nullable String getExpand() {
+    return expand;
   }
 }

@@ -20,8 +20,9 @@ import dev.oushodh.errors.RateLimitException;
 import dev.oushodh.http.Transport;
 import dev.oushodh.models.LookupResult;
 import dev.oushodh.models.Manufacturer;
-import dev.oushodh.models.ManufacturerPage;
+import dev.oushodh.models.ManufacturerCard;
 import dev.oushodh.models.Medicine;
+import dev.oushodh.models.MedicineCard;
 import dev.oushodh.models.MedicineDetail;
 import dev.oushodh.models.Meta;
 import dev.oushodh.models.Page;
@@ -210,23 +211,26 @@ class OushodhTest {
   }
 
   @Test
-  void listMedicinesSendsEveryParameterAndReadsTheMedicine() {
+  void listMedicinesFullSendsEveryParameterAndReadsTheMedicine() {
     replies.add(Reply.json(200, page(null, "MED-012933")));
 
-    Page result =
+    Page<Medicine> result =
         client()
-            .listMedicines(
+            .listMedicinesFull(
                 new MedicineQuery()
                     .limit(10)
                     .cursor("abc")
                     .updatedSince(Instant.parse("2026-11-08T09:30:00.789Z"))
-                    .q("napa 500"));
+                    .q("napa 500")
+                    .expand("manufacturer"));
     Request request = requests.get(0);
     Medicine medicine = result.getItems().get(0);
 
     assertEquals("/v1/medicines", request.path());
     assertEquals(
-        "limit=10&cursor=abc&updated_since=2026-11-08T09%3A30%3A00Z&q=napa%20500", request.query());
+        "limit=10&cursor=abc&updated_since=2026-11-08T09%3A30%3A00Z&q=napa%20500"
+            + "&expand=manufacturer&view=full",
+        request.query());
     assertNull(result.getNext());
     assertEquals(3, result.getTotal());
     assertEquals("MED-012933", medicine.getId());
@@ -259,7 +263,7 @@ class OushodhTest {
 
     List<String> ids = new ArrayList<>();
 
-    for (Medicine medicine : client().medicines(new MedicineQuery().limit(2).q("napa"))) {
+    for (MedicineCard medicine : client().medicines(new MedicineQuery().limit(2).q("napa"))) {
       ids.add(medicine.getId());
     }
 
@@ -274,7 +278,7 @@ class OushodhTest {
   void searchSendsQAndLimit() {
     replies.add(Reply.json(200, "{\"items\":[" + MEDICINE + "],\"total\":41}"));
 
-    SearchResult result = client().search("napa 500", 5);
+    SearchResult<MedicineCard> result = client().search("napa 500", 5);
 
     assertEquals("/v1/medicines/search", requests.get(0).path());
     assertEquals("q=napa%20500&limit=5", requests.get(0).query());
@@ -333,9 +337,10 @@ class OushodhTest {
     replies.add(Reply.json(200, "{\"items\":[" + nulled + "],\"total\":1}"));
     replies.add(Reply.json(200, "{\"items\":[" + absent + "],\"total\":1}"));
 
-    assertEquals("Napa", client().search("napa").getItems().get(0).getDisplayBrand());
-    assertNull(client().search("napa").getItems().get(0).getDisplayBrand());
-    assertNull(client().search("napa").getItems().get(0).getDisplayBrand());
+    assertEquals(
+        "Napa", client().searchFull(new SearchQuery("napa")).getItems().get(0).getDisplayBrand());
+    assertNull(client().searchFull(new SearchQuery("napa")).getItems().get(0).getDisplayBrand());
+    assertNull(client().searchFull(new SearchQuery("napa")).getItems().get(0).getDisplayBrand());
   }
 
   @Test
@@ -349,11 +354,117 @@ class OushodhTest {
     assertNull(client().search("napa", 5).getItems().get(0).getManufacturer());
   }
 
+  private static final String CARD =
+      """
+      {
+        "id": "MED-012933",
+        "uuid": "01a1ba6f-f4d6-7143-ac84-9376f520eef8",
+        "product_name": "Napa 500 mg Tablet",
+        "brand": "Napa",
+        "strength": "500 mg",
+        "generic_name": "Paracetamol",
+        "manufacturer": {"id": 7, "name": "Beximco Pharmaceuticals PLC."},
+        "price": 1.2,
+        "price_per": "unit",
+        "product_image": null,
+        "last_updated": "2026-11-09T15:27:34Z"
+      }
+      """;
+
+  @Test
+  void listsAndSearchReadCardsAndWholeRecords() {
+    String items = "{\"items\":[" + CARD + "," + MEDICINE + "],\"next\":null,\"total\":2}";
+    replies.add(Reply.json(200, items));
+    replies.add(Reply.json(200, items));
+
+    for (List<MedicineCard> cards :
+        List.of(client().listMedicines().getItems(), client().search("napa").getItems())) {
+      MedicineCard card = cards.get(0);
+
+      assertEquals("Napa", card.getBrand());
+      assertEquals("500 mg", card.getStrength());
+      assertEquals(new BigDecimal("1.2"), card.getPrice());
+      assertEquals("unit", card.getPricePer());
+      assertEquals(Instant.parse("2026-11-09T15:27:34Z"), card.getLastUpdated());
+      // The card above leaves dosage_form out.
+      assertNull(card.getDosageForm());
+      assertEquals("Tablet", cards.get(1).getDosageForm());
+      assertEquals("Strip", cards.get(1).getExtra().get("unit"));
+    }
+
+    assertNull(requests.get(0).query());
+    assertEquals("q=napa", requests.get(1).query());
+  }
+
+  @Test
+  void aShortManufacturerHasNoFalseDefaults() {
+    replies.add(Reply.json(200, CARD));
+
+    Manufacturer manufacturer = client().getMedicine("MED-012933").getManufacturer();
+
+    assertEquals(7, manufacturer.getId());
+    assertEquals("Beximco Pharmaceuticals PLC.", manufacturer.getName());
+    assertNull(manufacturer.getDgdaListed());
+    assertNull(manufacturer.getMedicines());
+    assertNull(manufacturer.getNames());
+    assertNull(manufacturer.getUpdatedAt());
+  }
+
+  @Test
+  void manufacturerListsReadCards() {
+    replies.add(
+        Reply.json(
+            200,
+            "{\"items\":[{\"id\":7,\"name\":\"B\",\"medicine_type\":null,\"medicines\":120,"
+                + "\"updated_at\":\"2026-11-09T15:27:34Z\"}],\"next\":null,\"total\":1}"));
+
+    ManufacturerCard card = client().listManufacturers().getItems().get(0);
+
+    assertNull(requests.get(0).query());
+    assertEquals(120, card.getMedicines());
+    assertNull(card.getMedicineType());
+  }
+
+  @Test
+  void fullLoopsAskForWholeRecordsOnEveryPage() {
+    replies.add(Reply.json(200, page("c1", "MED-1")));
+    replies.add(Reply.json(200, page(null, "MED-2")));
+    replies.add(Reply.json(200, "{\"items\":[" + MANUFACTURER + "],\"next\":\"c1\",\"total\":2}"));
+    replies.add(Reply.json(200, "{\"items\":[],\"next\":null,\"total\":2}"));
+
+    for (Medicine medicine : client().medicinesFull(new MedicineQuery())) {
+      assertTrue(medicine.isDgdaListed());
+    }
+
+    for (Manufacturer manufacturer : client().manufacturersFull(new ManufacturerQuery())) {
+      assertEquals("L-1", manufacturer.getLicence());
+    }
+
+    assertEquals(
+        List.of("view=full", "cursor=c1&view=full", "view=full", "cursor=c1&view=full"),
+        requests.stream().map(Request::query).toList());
+  }
+
+  @Test
+  void searchGetAndLookupSendExpand() {
+    replies.add(Reply.json(200, "{\"items\":[],\"total\":0}"));
+    replies.add(Reply.json(200, MEDICINE));
+    replies.add(Reply.json(200, "{\"items\":[]}"));
+
+    client().search(new SearchQuery("napa").expand("manufacturer"));
+    client().getMedicine("MED-012933", "manufacturer");
+    client().lookupMedicines(List.of("MED-012933"), "manufacturer");
+
+    assertEquals("q=napa&expand=manufacturer", requests.get(0).query());
+    assertEquals("expand=manufacturer", requests.get(1).query());
+    assertEquals("expand=manufacturer", requests.get(2).query());
+  }
+
   @Test
   void searchByBarcodeSendsCodeAndOptions() {
     replies.add(Reply.json(200, "{\"items\":[" + MEDICINE + "],\"total\":1}"));
 
-    SearchResult result = client().searchByBarcode("036000291452", 5, 10, "manufacturer");
+    SearchResult<Medicine> result = client().searchByBarcode("036000291452", 5, 10, "manufacturer");
 
     assertEquals("/v1/medicines/barcode", requests.get(0).path());
     assertEquals(
@@ -463,9 +574,9 @@ class OushodhTest {
   void listManufacturersSendsTheOptionsAndReadsThePage() {
     replies.add(Reply.json(200, "{\"items\":[" + MANUFACTURER + "],\"next\":\"c2\",\"total\":1}"));
 
-    ManufacturerPage page =
+    Page<Manufacturer> page =
         client()
-            .listManufacturers(
+            .listManufacturersFull(
                 new ManufacturerQuery()
                     .limit(5)
                     .cursor("c1")
@@ -474,13 +585,14 @@ class OushodhTest {
 
     assertEquals("/v1/manufacturers", requests.get(0).path());
     assertEquals(
-        "limit=5&cursor=c1&updated_since=2026-11-08T09%3A30%3A00Z", requests.get(0).query());
+        "limit=5&cursor=c1&updated_since=2026-11-08T09%3A30%3A00Z&view=full",
+        requests.get(0).query());
     assertEquals("c2", page.getNext());
     assertEquals(1, page.getTotal());
     assertEquals(7, maker.getId());
     assertEquals("name", maker.getNames().get(0).getRole());
     assertEquals("Beximco Pharma", maker.getNames().get(0).getName());
-    assertTrue(maker.isDgdaListed());
+    assertTrue(maker.getDgdaListed());
     assertNull(maker.getLicenceBio());
     assertEquals(List.of("One.", "Two."), maker.getAbout().getParagraphs());
     assertFalse(maker.getAbout().isReviewed());
@@ -501,7 +613,7 @@ class OushodhTest {
 
     List<Integer> ids = new ArrayList<>();
 
-    for (Manufacturer maker : client().manufacturers(new ManufacturerQuery().limit(1))) {
+    for (ManufacturerCard maker : client().manufacturers(new ManufacturerQuery().limit(1))) {
       ids.add(maker.getId());
     }
 
@@ -599,7 +711,13 @@ class OushodhTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"quota_exceeded", "daily_page_limit", "sweep_paused", "daily_limit"})
+  @CsvSource({
+    "quota_exceeded",
+    "daily_page_limit",
+    "daily_search_limit",
+    "sweep_paused",
+    "daily_limit"
+  })
   void longWaitLimitsAreNotRetried(String code) {
     replies.add(Reply.error(429, code).header("Retry-After", "40000"));
 

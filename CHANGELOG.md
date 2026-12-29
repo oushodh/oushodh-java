@@ -1,9 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (29 Dec, 2026)
 
+- **Breaking:** `listMedicines`, `medicines` and `search` give the new `MedicineCard`, and `listManufacturers` and
+  `manufacturers` the new `ManufacturerCard`: the short records the API sends by default. API spec 1.20.0. `Medicine`
+  extends `MedicineCard`.
+- **Breaking:** `Page` and `SearchResult` take the type of their items, such as `Page<MedicineCard>`.
+  `Page<ManufacturerCard>` replaces `ManufacturerPage`.
+- **Breaking:** on `Manufacturer`, `getNames()`, `getMedicines()` and `getUpdatedAt()` can be `null`, and
+  `getDgdaListed()` replaces `isDgdaListed()`. A medicine's manufacturer has only its ID and name unless you ask for more,
+  so it no longer reads `false` or 0 for what the API did not send.
+- Added `listMedicinesFull`, `medicinesFull`, `searchFull`, `listManufacturersFull` and `manufacturersFull` for whole
+  records, on a paid plan.
+- Added `expand` to `MedicineQuery` and `SearchQuery`, `getMedicine(ref, expand)` and `lookupMedicines(refs, expand)`.
+  `manufacturer` gives the whole manufacturer, on a paid plan.
 - Docs: `daily_search_limit`: a free or test key reached its searches for the day. It is not retried.
 - Docs: the barcode call is in the list of methods, and the README says manufacturers.
+
+How to upgrade: `brand`, `strength`, `dosageForm`, `price`, `pricePer`, `productImage` and the IDs are on the card.
+For more, get one medicine with `getMedicine`, or call the `Full` method on a paid plan.
 
 ## 0.5.0 (21 Dec, 2026)
 
