@@ -14,8 +14,9 @@ import dev.oushodh.http.JdkTransport;
 import dev.oushodh.http.Transport;
 import dev.oushodh.models.LookupResult;
 import dev.oushodh.models.Manufacturer;
-import dev.oushodh.models.ManufacturerPage;
+import dev.oushodh.models.ManufacturerCard;
 import dev.oushodh.models.Medicine;
+import dev.oushodh.models.MedicineCard;
 import dev.oushodh.models.MedicineDetail;
 import dev.oushodh.models.Meta;
 import dev.oushodh.models.Page;
@@ -35,8 +36,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.PropertyNamingStrategies;
@@ -47,12 +51,12 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <pre>{@code
  * Oushodh client = Oushodh.builder().apiKey("YOUR_API_KEY").build();
- * SearchResult result = client.search("napa 500");
+ * SearchResult<MedicineCard> result = client.search("napa 500");
  * }</pre>
  */
 public final class Oushodh {
   /** The version of this SDK. */
-  public static final String VERSION = "0.5.0";
+  public static final String VERSION = "0.6.0";
 
   /** The address of the API. */
   public static final String DEFAULT_BASE_URL = "https://api.oushodh.dev";
@@ -70,6 +74,16 @@ public final class Oushodh {
                   .withSetterVisibility(Visibility.NONE))
           .disable(MapperFeature.USE_GETTERS_AS_SETTERS)
           .build();
+
+  private static final TypeReference<Page<MedicineCard>> MEDICINE_CARDS = new TypeReference<>() {};
+  private static final TypeReference<Page<Medicine>> MEDICINES = new TypeReference<>() {};
+  private static final TypeReference<SearchResult<MedicineCard>> FOUND_CARDS =
+      new TypeReference<>() {};
+  private static final TypeReference<SearchResult<Medicine>> FOUND_MEDICINES =
+      new TypeReference<>() {};
+  private static final TypeReference<Page<ManufacturerCard>> MANUFACTURER_CARDS =
+      new TypeReference<>() {};
+  private static final TypeReference<Page<Manufacturer>> MANUFACTURERS = new TypeReference<>() {};
 
   private final String apiKey;
   private final String baseUrl;
@@ -111,35 +125,47 @@ public final class Oushodh {
   }
 
   /** The first page of medicines, with the API's defaults. */
-  public Page listMedicines() {
+  public Page<MedicineCard> listMedicines() {
     return listMedicines(new MedicineQuery());
   }
 
-  /** One page of medicines, in the order of their permanent number. */
-  public Page listMedicines(MedicineQuery query) {
-    return listPage(query, query.getCursor());
+  /** One page of medicines as short records, in the order of their permanent number. */
+  public Page<MedicineCard> listMedicines(MedicineQuery query) {
+    return listPage(query, query.getCursor(), null, MEDICINE_CARDS);
+  }
+
+  /** {@link #listMedicines(MedicineQuery)} with whole records. It needs a paid plan. */
+  public Page<Medicine> listMedicinesFull(MedicineQuery query) {
+    return listPage(query, query.getCursor(), "full", MEDICINES);
   }
 
   /** Every medicine, page after page to the end. */
-  public Iterable<Medicine> medicines() {
+  public Iterable<MedicineCard> medicines() {
     return medicines(new MedicineQuery());
   }
 
   /**
-   * Every medicine that matches the query, page after page to the end. Each page is fetched as the
-   * loop reaches it. Each new loop starts again from the query's cursor.
+   * Every medicine that matches the query, as short records, page after page to the end. Each page
+   * is fetched as the loop reaches it. Each new loop starts again from the query's cursor.
    */
-  public Iterable<Medicine> medicines(MedicineQuery query) {
-    return () -> new Pages(query);
+  public Iterable<MedicineCard> medicines(MedicineQuery query) {
+    return () ->
+        new Pages<>(query.getCursor(), cursor -> listPage(query, cursor, null, MEDICINE_CARDS));
+  }
+
+  /** {@link #medicines(MedicineQuery)} with whole records. It needs a paid plan. */
+  public Iterable<Medicine> medicinesFull(MedicineQuery query) {
+    return () ->
+        new Pages<>(query.getCursor(), cursor -> listPage(query, cursor, "full", MEDICINES));
   }
 
   /** The best matches for what a person typed, best match first. */
-  public SearchResult search(String q) {
+  public SearchResult<MedicineCard> search(String q) {
     return search(q, null);
   }
 
   /** At most {@code limit} (1 to 10) best matches for what a person typed, best match first. */
-  public SearchResult search(String q, @Nullable Integer limit) {
+  public SearchResult<MedicineCard> search(String q, @Nullable Integer limit) {
     SearchQuery query = new SearchQuery(q);
 
     if (limit != null) {
@@ -150,10 +176,20 @@ public final class Oushodh {
   }
 
   /**
-   * The best matches for what a person typed, best match first, with paging by {@code offset} and
-   * the filters of {@link SearchQuery}. Search has no cursor.
+   * The best matches for what a person typed, as short records, best match first, with paging by
+   * {@code offset} and the filters of {@link SearchQuery}. Search has no cursor.
    */
-  public SearchResult search(SearchQuery query) {
+  public SearchResult<MedicineCard> search(SearchQuery query) {
+    return search(query, null, FOUND_CARDS);
+  }
+
+  /** {@link #search(SearchQuery)} with whole records. It needs a paid plan. */
+  public SearchResult<Medicine> searchFull(SearchQuery query) {
+    return search(query, "full", FOUND_MEDICINES);
+  }
+
+  private <T> SearchResult<T> search(
+      SearchQuery query, @Nullable String view, TypeReference<SearchResult<T>> type) {
     Map<String, String> params = new LinkedHashMap<>();
 
     params.put("q", query.getQ());
@@ -163,17 +199,19 @@ public final class Oushodh {
     putIfSet(params, "manufacturer", query.getManufacturer());
     putIfSet(params, "type", query.getType());
     putIfSet(params, "dgda_listed", query.getDgdaListed());
+    putIfSet(params, "expand", query.getExpand());
+    putIfSet(params, "view", view);
 
-    return getJson("/v1/medicines/search", params, SearchResult.class);
+    return getJson("/v1/medicines/search", params, type);
   }
 
-  /** Exact GTIN lookup using the API defaults. */
-  public SearchResult searchByBarcode(String code) {
+  /** Exact GTIN lookup using the API defaults. It always gives whole records. */
+  public SearchResult<Medicine> searchByBarcode(String code) {
     return searchByBarcode(code, null, null, null);
   }
 
   /** Exact GTIN lookup with optional paging and manufacturer expansion. */
-  public SearchResult searchByBarcode(
+  public SearchResult<Medicine> searchByBarcode(
       String code, @Nullable Integer limit, @Nullable Integer offset, @Nullable String expand) {
     Map<String, String> params = new LinkedHashMap<>();
 
@@ -182,12 +220,20 @@ public final class Oushodh {
     if (offset != null) params.put("offset", offset.toString());
     if (expand != null) params.put("expand", expand);
 
-    return getJson("/v1/medicines/barcode", params, SearchResult.class);
+    return getJson("/v1/medicines/barcode", params, FOUND_MEDICINES);
   }
 
   /** One medicine by its ID in any profile, an old ID, or its UUID. */
   public MedicineDetail getMedicine(String ref) {
-    return getJson("/v1/medicines/" + encodePath(ref), Map.of(), MedicineDetail.class);
+    return getMedicine(ref, null);
+  }
+
+  /**
+   * One medicine. {@code manufacturer} as {@code expand} gives its whole manufacturer, on a paid
+   * plan.
+   */
+  public MedicineDetail getMedicine(String ref, @Nullable String expand) {
+    return getJson("/v1/medicines/" + encodePath(ref), expandParams(expand), MedicineDetail.class);
   }
 
   /**
@@ -198,33 +244,59 @@ public final class Oushodh {
    * POST, which {@link JdkTransport} does.
    */
   public LookupResult lookupMedicines(List<String> refs) {
+    return lookupMedicines(refs, null);
+  }
+
+  /**
+   * {@link #lookupMedicines(List)}. {@code manufacturer} as {@code expand} gives each whole
+   * manufacturer, on a paid plan.
+   */
+  public LookupResult lookupMedicines(List<String> refs, @Nullable String expand) {
     byte[] body = JSON.writeValueAsBytes(Map.of("refs", refs));
 
+    String path = "/v1/medicines/lookup" + queryString(expandParams(expand));
+
     return parse(
-        send(URI.create(baseUrl + "/v1/medicines/lookup"), true, body), LookupResult.class);
+        send(URI.create(baseUrl + path), true, body), JSON.constructType(LookupResult.class));
   }
 
   /** The first page of manufacturers, with the API's defaults. */
-  public ManufacturerPage listManufacturers() {
+  public Page<ManufacturerCard> listManufacturers() {
     return listManufacturers(new ManufacturerQuery());
   }
 
-  /** One page of manufacturers with at least one medicine, in ID order. */
-  public ManufacturerPage listManufacturers(ManufacturerQuery query) {
-    return listManufacturerPage(query, query.getCursor());
+  /** One page of manufacturers with at least one medicine, as short records in ID order. */
+  public Page<ManufacturerCard> listManufacturers(ManufacturerQuery query) {
+    return listManufacturerPage(query, query.getCursor(), null, MANUFACTURER_CARDS);
+  }
+
+  /** {@link #listManufacturers(ManufacturerQuery)} with whole records. */
+  public Page<Manufacturer> listManufacturersFull(ManufacturerQuery query) {
+    return listManufacturerPage(query, query.getCursor(), "full", MANUFACTURERS);
   }
 
   /** Every manufacturer, page after page to the end. */
-  public Iterable<Manufacturer> manufacturers() {
+  public Iterable<ManufacturerCard> manufacturers() {
     return manufacturers(new ManufacturerQuery());
   }
 
   /**
-   * Every manufacturer that matches the query, page after page to the end. Each page is fetched as
-   * the loop reaches it. Each new loop starts again from the query's cursor.
+   * Every manufacturer that matches the query, as short records, page after page to the end. Each
+   * page is fetched as the loop reaches it. Each new loop starts again from the query's cursor.
    */
-  public Iterable<Manufacturer> manufacturers(ManufacturerQuery query) {
-    return () -> new ManufacturerPages(query);
+  public Iterable<ManufacturerCard> manufacturers(ManufacturerQuery query) {
+    return () ->
+        new Pages<>(
+            query.getCursor(),
+            cursor -> listManufacturerPage(query, cursor, null, MANUFACTURER_CARDS));
+  }
+
+  /** {@link #manufacturers(ManufacturerQuery)} with whole records. */
+  public Iterable<Manufacturer> manufacturersFull(ManufacturerQuery query) {
+    return () ->
+        new Pages<>(
+            query.getCursor(),
+            cursor -> listManufacturerPage(query, cursor, "full", MANUFACTURERS));
   }
 
   /** One manufacturer by its ID: a medicine's {@code getManufacturer().getId()}. */
@@ -242,7 +314,11 @@ public final class Oushodh {
     return send(URI.create(imageUrl(file)), false, null).body();
   }
 
-  private Page listPage(MedicineQuery query, @Nullable String cursor) {
+  private <T> Page<T> listPage(
+      MedicineQuery query,
+      @Nullable String cursor,
+      @Nullable String view,
+      TypeReference<Page<T>> type) {
     Map<String, String> params = new LinkedHashMap<>();
     Instant since = query.getUpdatedSince();
 
@@ -259,11 +335,17 @@ public final class Oushodh {
     putIfSet(params, "manufacturer", query.getManufacturer());
     putIfSet(params, "type", query.getType());
     putIfSet(params, "dgda_listed", query.getDgdaListed());
+    putIfSet(params, "expand", query.getExpand());
+    putIfSet(params, "view", view);
 
-    return getJson("/v1/medicines", params, Page.class);
+    return getJson("/v1/medicines", params, type);
   }
 
-  private ManufacturerPage listManufacturerPage(ManufacturerQuery query, @Nullable String cursor) {
+  private <T> Page<T> listManufacturerPage(
+      ManufacturerQuery query,
+      @Nullable String cursor,
+      @Nullable String view,
+      TypeReference<Page<T>> type) {
     Map<String, String> params = new LinkedHashMap<>();
     Instant since = query.getUpdatedSince();
 
@@ -274,14 +356,28 @@ public final class Oushodh {
       params.put("updated_since", since.truncatedTo(ChronoUnit.SECONDS).toString());
     }
 
-    return getJson("/v1/manufacturers", params, ManufacturerPage.class);
+    putIfSet(params, "view", view);
+
+    return getJson("/v1/manufacturers", params, type);
+  }
+
+  private static Map<String, String> expandParams(@Nullable String expand) {
+    return expand == null ? Map.of() : Map.of("expand", expand);
   }
 
   private <T> T getJson(String path, Map<String, String> params, Class<T> type) {
+    return getJson(path, params, JSON.constructType(type));
+  }
+
+  private <T> T getJson(String path, Map<String, String> params, TypeReference<T> type) {
+    return getJson(path, params, JSON.constructType(type));
+  }
+
+  private <T> T getJson(String path, Map<String, String> params, JavaType type) {
     return parse(send(URI.create(baseUrl + path + queryString(params)), true, null), type);
   }
 
-  private <T> T parse(Transport.Response response, Class<T> type) {
+  private <T> T parse(Transport.Response response, JavaType type) {
     try {
       return JSON.readValue(response.body(), type);
     } catch (JacksonException e) {
@@ -506,21 +602,21 @@ public final class Oushodh {
     }
   }
 
-  private final class Pages implements Iterator<Medicine> {
-    private final MedicineQuery query;
+  private static final class Pages<T> implements Iterator<T> {
+    private final Function<@Nullable String, Page<T>> list;
     private @Nullable String cursor;
-    private Iterator<Medicine> items = Collections.emptyIterator();
+    private Iterator<T> items = Collections.emptyIterator();
     private boolean last;
 
-    Pages(MedicineQuery query) {
-      this.query = query;
-      this.cursor = query.getCursor();
+    Pages(@Nullable String cursor, Function<@Nullable String, Page<T>> list) {
+      this.cursor = cursor;
+      this.list = list;
     }
 
     @Override
     public boolean hasNext() {
       while (!items.hasNext() && !last) {
-        Page page = listPage(query, cursor);
+        Page<T> page = list.apply(cursor);
 
         items = page.getItems().iterator();
         cursor = page.getNext();
@@ -531,41 +627,7 @@ public final class Oushodh {
     }
 
     @Override
-    public Medicine next() {
-      if (!hasNext()) {
-        throw new NoSuchElementException();
-      }
-
-      return items.next();
-    }
-  }
-
-  private final class ManufacturerPages implements Iterator<Manufacturer> {
-    private final ManufacturerQuery query;
-    private @Nullable String cursor;
-    private Iterator<Manufacturer> items = Collections.emptyIterator();
-    private boolean last;
-
-    ManufacturerPages(ManufacturerQuery query) {
-      this.query = query;
-      this.cursor = query.getCursor();
-    }
-
-    @Override
-    public boolean hasNext() {
-      while (!items.hasNext() && !last) {
-        ManufacturerPage page = listManufacturerPage(query, cursor);
-
-        items = page.getItems().iterator();
-        cursor = page.getNext();
-        last = cursor == null;
-      }
-
-      return items.hasNext();
-    }
-
-    @Override
-    public Manufacturer next() {
+    public T next() {
       if (!hasNext()) {
         throw new NoSuchElementException();
       }

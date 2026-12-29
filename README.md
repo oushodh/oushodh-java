@@ -24,7 +24,7 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.oushodh:oushodh:0.5.0")
+    implementation("dev.oushodh:oushodh:0.6.0")
 }
 ```
 
@@ -34,7 +34,7 @@ Maven:
 <dependency>
   <groupId>dev.oushodh</groupId>
   <artifactId>oushodh</artifactId>
-  <version>0.5.0</version>
+  <version>0.6.0</version>
 </dependency>
 ```
 
@@ -47,15 +47,15 @@ be copied out of it. A production app needs a plan; plans start at $5 a month ([
 
 ```java
 import dev.oushodh.Oushodh;
-import dev.oushodh.models.Medicine;
+import dev.oushodh.models.MedicineCard;
 import dev.oushodh.models.SearchResult;
 
 Oushodh client = Oushodh.builder().apiKey("YOUR_API_KEY").build(); // or set OUSHODH_API_KEY and leave out apiKey
 
-SearchResult result = client.search("napa 500", 5);
+SearchResult<MedicineCard> result = client.search("napa 500", 5);
 
-for (Medicine medicine : result.getItems()) {
-    System.out.println(medicine.getId() + " " + medicine.getProductName() + " " + medicine.getPrices().getUnit());
+for (MedicineCard medicine : result.getItems()) {
+    System.out.println(medicine.getId() + " " + medicine.getProductName() + " " + medicine.getGenericName());
 }
 ```
 
@@ -74,7 +74,7 @@ for (medicine in client.medicines(MedicineQuery().q("napa"))) {
 | Package              | What it holds                                                                             |
 | -------------------- | ----------------------------------------------------------------------------------------- |
 | `dev.oushodh`        | `Oushodh`, the client, and `MedicineQuery`, `ManufacturerQuery`, the list options.      |
-| `dev.oushodh.models` | `Medicine`, `MedicineDetail`, `Monograph`, `Prices`, `Manufacturer`, `LookupResult`, `Page`, `SearchResult` and `Meta`. |
+| `dev.oushodh.models` | `MedicineCard`, `ManufacturerCard`, `Medicine`, `MedicineDetail`, `Monograph`, `Prices`, `Manufacturer`, `LookupResult`, `Page`, `SearchResult` and `Meta`. |
 | `dev.oushodh.errors` | `OushodhException` and one subclass per error family.                                     |
 | `dev.oushodh.http`   | `Transport`, the interface that sends a request, and `JdkTransport`, the default.         |
 
@@ -102,23 +102,42 @@ The client is safe to share between threads. Build one and keep it.
 
 ## Methods
 
-| Method                          | Route                          | Returns              |
-| ------------------------------- | ------------------------------ | -------------------- |
-| `meta()`                        | `GET /v1/meta`                 | `Meta`               |
-| `listMedicines(query)`          | `GET /v1/medicines`            | `Page`               |
-| `medicines(query)`              | `GET /v1/medicines`, each page | `Iterable<Medicine>` |
-| `lookupMedicines(refs)`         | `POST /v1/medicines/lookup`    | `LookupResult`       |
-| `listManufacturers(query)`      | `GET /v1/manufacturers`        | `ManufacturerPage`   |
-| `manufacturers(query)`          | `GET /v1/manufacturers`, each page | `Iterable<Manufacturer>` |
-| `getManufacturer(id)`           | `GET /v1/manufacturers/{id}`   | `Manufacturer`       |
-| `search(q)`, `search(q, limit)`, `search(query)` | `GET /v1/medicines/search` | `SearchResult`       |
-| `searchByBarcode(code)`, `searchByBarcode(code, limit, offset, expand)` | `GET /v1/medicines/barcode` | `SearchResult` |
-| `getMedicine(ref)`              | `GET /v1/medicines/{ref}`      | `MedicineDetail`     |
-| `imageUrl(file)`                | none                           | the picture's address |
-| `getImage(file)`                | `GET /v1/images/{file}`        | the picture's bytes  |
+| Method                                                                  | Route                              | Returns                      |
+| ----------------------------------------------------------------------- | ---------------------------------- | ---------------------------- |
+| `meta()`                                                                | `GET /v1/meta`                     | `Meta`                       |
+| `listMedicines(query)`                                                  | `GET /v1/medicines`                | `Page<MedicineCard>`         |
+| `medicines(query)`                                                      | `GET /v1/medicines`, each page     | `Iterable<MedicineCard>`     |
+| `lookupMedicines(refs)`, `lookupMedicines(refs, expand)`                | `POST /v1/medicines/lookup`        | `LookupResult`               |
+| `listManufacturers(query)`                                              | `GET /v1/manufacturers`            | `Page<ManufacturerCard>`     |
+| `manufacturers(query)`                                                  | `GET /v1/manufacturers`, each page | `Iterable<ManufacturerCard>` |
+| `getManufacturer(id)`                                                   | `GET /v1/manufacturers/{id}`       | `Manufacturer`               |
+| `search(q)`, `search(q, limit)`, `search(query)`                        | `GET /v1/medicines/search`         | `SearchResult<MedicineCard>` |
+| `searchByBarcode(code)`, `searchByBarcode(code, limit, offset, expand)` | `GET /v1/medicines/barcode`        | `SearchResult<Medicine>`     |
+| `getMedicine(ref)`, `getMedicine(ref, expand)`                          | `GET /v1/medicines/{ref}`          | `MedicineDetail`             |
+| `imageUrl(file)`                                                        | none                               | the picture's address        |
+| `getImage(file)`                                                        | `GET /v1/images/{file}`            | the picture's bytes          |
 
 Each model has a getter for every field the API documents. Money is a `BigDecimal` in taka (BDT), and times are
 `Instant`s. A value no source gives is `null`. Fields the API adds later are kept in `getExtra()`, by their JSON name.
+
+### Short and whole records
+
+Lists and name search give a short record for each medicine, a `MedicineCard`: the ID, `uuid`, product name, brand,
+strength, dosage form, generic name, manufacturer, price, `pricePer`, picture and the time it last changed. Never show
+`getPrice()` without `getPricePer()`. A `ManufacturerCard` has the ID, name, medicine type, number of medicines and the
+time it last changed.
+
+`getMedicine`, `lookupMedicines` and `searchByBarcode` give whole medicines on every plan. On a paid plan
+`listMedicinesFull`, `medicinesFull`, `searchFull`, `listManufacturersFull` and `manufacturersFull` give whole records.
+They take the same queries. A free key gets `403 plan_required`.
+
+A medicine's `getManufacturer()` has its ID and name; the other getters give `null`. On a paid plan, `expand` set to
+`manufacturer` gives the whole manufacturer.
+
+```java
+SearchResult<Medicine> whole = client.searchFull(new SearchQuery("napa").expand("manufacturer"));
+MedicineDetail one = client.getMedicine("MED-012933", "manufacturer");
+```
 
 ### meta()
 
@@ -146,11 +165,11 @@ query.
 Filters combine with each other, with `q` and with `updatedSince`, and are sent only when set.
 
 ```java
-Page page = client.listMedicines(new MedicineQuery().limit(10).q("napa"));
+Page<MedicineCard> page = client.listMedicines(new MedicineQuery().limit(10).q("napa"));
 
 System.out.println(page.getTotal() + " match, next cursor " + page.getNext());
 
-Page tablets = client.listMedicines(new MedicineQuery().generic("Paracetamol").form("Tablet").manufacturer(7));
+Page<MedicineCard> tablets = client.listMedicines(new MedicineQuery().generic("Paracetamol").form("Tablet").manufacturer(7));
 ```
 
 ### medicines(query)
@@ -158,7 +177,7 @@ Page tablets = client.listMedicines(new MedicineQuery().generic("Paracetamol").f
 Every medicine that matches the query, page after page to the end. See [Paging](#paging).
 
 ```java
-for (Medicine medicine : client.medicines(new MedicineQuery().q("paracetamol"))) {
+for (MedicineCard medicine : client.medicines(new MedicineQuery().q("paracetamol"))) {
     System.out.println(medicine.getProductName());
 }
 ```
@@ -190,8 +209,8 @@ One page of manufacturers with at least one medicine, in ID order. `Manufacturer
 10), `cursor` and `updatedSince`. `manufacturers()` pages to the end, as `medicines()` does.
 
 ```java
-for (Manufacturer maker : client.manufacturers(new ManufacturerQuery().limit(10))) {
-    System.out.println(maker.getId() + " " + maker.getName() + " " + maker.getMedicines());
+for (ManufacturerCard manufacturer : client.manufacturers(new ManufacturerQuery().limit(10))) {
+    System.out.println(manufacturer.getId() + " " + manufacturer.getName() + " " + manufacturer.getMedicines());
 }
 ```
 
@@ -203,9 +222,9 @@ unknown ID throws `NotFoundException`. `getAbout()` is `null` when there is no p
 `false` while no person has checked the text.
 
 ```java
-Manufacturer maker = client.getManufacturer(39);
+Manufacturer manufacturer = client.getManufacturer(39);
 
-System.out.println(maker.getName() + ", licence " + maker.getLicence());
+System.out.println(manufacturer.getName() + ", licence " + manufacturer.getLicence());
 ```
 
 ### search(q, limit) and search(query)
@@ -213,7 +232,7 @@ System.out.println(maker.getName() + ", licence " + maker.getLicence());
 The best matches for what a person typed, best match first. `limit` is 1 to 10, and a bigger number returns 10.
 
 ```java
-SearchResult result = client.search("napa extra", 10);
+SearchResult<MedicineCard> result = client.search("napa extra", 10);
 
 System.out.println(result.getTotal() + " match");
 ```
@@ -223,11 +242,11 @@ System.out.println(result.getTotal() + " match");
 `listMedicines`. Each is sent only when set.
 
 ```java
-SearchResult next =
+SearchResult<MedicineCard> next =
     client.search(new SearchQuery("napa").limit(10).offset(10).form("Tablet").type("allopathic").dgdaListed(true));
 ```
 
-`Medicine.getDisplayBrand()` is the brand to show people. Use it in place of `getBrand()` in a list or a search box.
+`Medicine.getDisplayBrand()`, on a whole medicine, is the brand to show people. A card has `getBrand()`.
 
 ### getMedicine(ref)
 
@@ -258,7 +277,7 @@ byte[] jpeg = client.getImage("abc.jpg");
 Use `searchByBarcode` for exact GTIN lookup. Pass the digits as a string to preserve leading zeroes. The API validates the check digit and returns reviewed package matches only. `limit` is 1 to 10 (default 10), `offset` defaults to 0, and `expand` may be `manufacturer`. `expand` needs a paid plan: a free key gets `403 plan_required`, so leave it out.
 
 ```java
-SearchResult result = client.searchByBarcode("036000291452");
+SearchResult<Medicine> result = client.searchByBarcode("036000291452");
 ```
 
 The result uses the same `items` and `total` shape as medicine search. A match identifies a product/package; it does not verify a particular pack's authenticity, batch, or expiry.
@@ -271,7 +290,7 @@ the next page. It is `null` on the last page. A page holds 1 to 10 medicines (`l
 `medicines()` does this for you, page after page to the end. It fetches each page as the loop reaches it:
 
 ```java
-for (Medicine medicine : client.medicines(new MedicineQuery().limit(10))) {
+for (MedicineCard medicine : client.medicines(new MedicineQuery().limit(10))) {
     save(medicine);
 }
 ```
@@ -290,7 +309,7 @@ Copy the whole database once, then fetch only what changed.
 ```java
 Instant since = loadLastSync(); // null the first time
 
-for (Medicine medicine : client.medicines(new MedicineQuery().limit(10).updatedSince(since))) {
+for (MedicineCard medicine : client.medicines(new MedicineQuery().limit(10).updatedSince(since))) {
     upsert(medicine.getUuid(), medicine);
 
     if (since == null || medicine.getLastUpdated().isAfter(since)) {

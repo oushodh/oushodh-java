@@ -5,13 +5,16 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One manufacturer, from {@code GET /v1/manufacturers}. A value no source gives is {@code null}.
+ * One manufacturer. A value no source gives is {@code null}.
+ *
+ * <p>On a medicine the API sends only the ID and the name, unless the request asks for {@code
+ * expand}: every other getter then gives {@code null}.
  */
 public final class Manufacturer extends Model {
   private int id;
   private String name = "";
-  private List<Name> names = List.of();
-  private boolean dgdaListed;
+  private @Nullable List<Name> names;
+  private @Nullable Boolean dgdaListed;
   private @Nullable String address;
   private @Nullable String licence;
   private @Nullable String licenceBio;
@@ -21,8 +24,8 @@ public final class Manufacturer extends Model {
   private @Nullable String medicineType;
   private @Nullable String website;
   private @Nullable About about;
-  private int medicines;
-  private Instant updatedAt = Instant.EPOCH;
+  private @Nullable Integer medicines;
+  private @Nullable Instant updatedAt;
 
   Manufacturer() {}
 
@@ -40,12 +43,12 @@ public final class Manufacturer extends Model {
    * Divisions and other spellings linked to this company. A medicine's {@code manufacturer} can be
    * one of them.
    */
-  public List<Name> getNames() {
+  public @Nullable List<Name> getNames() {
     return names;
   }
 
   /** {@code true} when the DGDA company list names it. */
-  public boolean isDgdaListed() {
+  public @Nullable Boolean getDgdaListed() {
     return dgdaListed;
   }
 
@@ -95,12 +98,12 @@ public final class Manufacturer extends Model {
   }
 
   /** How many medicines it makes, divisions included. */
-  public int getMedicines() {
+  public @Nullable Integer getMedicines() {
     return medicines;
   }
 
   /** When this record last changed. */
-  public Instant getUpdatedAt() {
+  public @Nullable Instant getUpdatedAt() {
     return updatedAt;
   }
 
